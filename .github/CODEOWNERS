@@ -1,0 +1,9 @@
+# Reviewers requested automatically for every pull request.
+# https://docs.github.com/repositories/managing-your-repositorys-settings-and-features/customizing-your-repository/about-code-owners
+#
+# Replace with your QA / SDET team, e.g.:
+# *                    @your-org/qa-team
+# .github/             @your-org/platform-team
+# <init:template>
+* @laerteneto
+# </init:template>

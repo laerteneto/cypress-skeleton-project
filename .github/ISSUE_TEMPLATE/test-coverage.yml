@@ -1,0 +1,22 @@
+name: Test coverage request
+description: Ask for automated coverage of a feature or user journey.
+labels: [test-coverage]
+body:
+  - type: textarea
+    id: journey
+    attributes:
+      label: User journey or feature to cover
+      description: What should the user be able to do? Include acceptance criteria if you have them.
+    validations:
+      required: true
+  - type: dropdown
+    id: priority
+    attributes:
+      label: Should it run on every pull request (@smoke)?
+      options: ['Yes, it is a critical path', 'No, nightly regression is enough']
+    validations:
+      required: true
+  - type: textarea
+    id: data
+    attributes:
+      label: Test data, accounts or environments needed

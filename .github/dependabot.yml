@@ -1,0 +1,48 @@
+# Dependabot: weekly dependency updates, at most 5 open pull requests.
+# https://docs.github.com/code-security/dependabot/working-with-dependabot/dependabot-options-reference
+version: 2
+
+updates:
+  - package-ecosystem: npm # also handles pnpm-lock.yaml
+    directory: /
+    schedule:
+      interval: weekly
+      day: monday
+      time: '06:00'
+      timezone: Etc/UTC
+    open-pull-requests-limit: 5
+    commit-message:
+      prefix: chore(deps)
+    labels: [dependencies]
+    # Grouping keeps related packages in one PR, so the 5-PR limit is rarely reached.
+    groups:
+      cypress:
+        patterns: ['cypress', 'cypress-*', '@cypress/*', '@bahmutov/*', 'axe-core']
+      lint-and-format:
+        patterns: ['eslint', 'eslint-*', '@eslint/*', 'typescript-eslint', 'prettier', 'globals']
+      tooling:
+        patterns: ['typescript', '@types/*', 'husky', 'lint-staged', '@commitlint/*']
+      minor-and-patch:
+        update-types: [minor, patch]
+    ignore:
+      # typescript-eslint does not support TypeScript 7 yet. Remove once it does.
+      - dependency-name: typescript
+        versions: ['>=7']
+      # @types/node follows the Node.js major in .nvmrc; bump it together with Node.
+      - dependency-name: '@types/node'
+        update-types: [version-update:semver-major]
+
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: weekly
+      day: monday
+      time: '06:00'
+      timezone: Etc/UTC
+    open-pull-requests-limit: 5
+    commit-message:
+      prefix: ci(deps)
+    labels: [dependencies, github-actions]
+    groups:
+      github-actions:
+        patterns: ['*']

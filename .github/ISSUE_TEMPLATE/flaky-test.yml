@@ -1,0 +1,29 @@
+name: Flaky or failing test
+description: A test that fails intermittently or broke without a product change.
+labels: [flaky-test]
+body:
+  - type: input
+    id: spec
+    attributes:
+      label: Spec and test name
+      placeholder: cypress/e2e/ui/login.cy.ts › Login › signs in through the login form
+    validations:
+      required: true
+  - type: input
+    id: run
+    attributes:
+      label: Link to the failing CI run
+    validations:
+      required: true
+  - type: dropdown
+    id: frequency
+    attributes:
+      label: How often does it fail?
+      options: [Always, Often (>20%), Sometimes, Rarely, Only passed after a retry]
+    validations:
+      required: true
+  - type: textarea
+    id: details
+    attributes:
+      label: Error message and observations
+      description: Paste the error. Attach the screenshot or video from the run artifacts if possible.

@@ -1,0 +1,48 @@
+name: AI review
+
+# Optional AI review of test changes with Claude, following the conventions in AGENTS.md.
+# Opt-in: set the repository variable AI_REVIEW_ENABLED to 'true' and add the ANTHROPIC_API_KEY secret.
+# Skipped for pull requests from forks (secrets are not available to them).
+on:
+  pull_request:
+    types: [opened, synchronize, ready_for_review, reopened]
+
+permissions:
+  contents: read
+
+jobs:
+  review:
+    name: Claude review
+    if: vars.AI_REVIEW_ENABLED == 'true' && !github.event.pull_request.draft && github.event.pull_request.head.repo.full_name == github.repository
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: read
+      pull-requests: write
+      id-token: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 1
+
+      - uses: anthropics/claude-code-action@8691f69327002595490e21392d8cf8d0308763df # v1.0.294
+        with:
+          anthropic_api_key: ${{ secrets.ANTHROPIC_API_KEY }}
+          prompt: |
+            REPO: ${{ github.repository }}
+            PR NUMBER: ${{ github.event.pull_request.number }}
+
+            You are reviewing changes to a Cypress end-to-end test suite. Read AGENTS.md first:
+            it defines this project's conventions. Review only the diff of this pull request and look for:
+
+            1. Flakiness risks: fixed waits (cy.wait(ms)), missing assertions before actions, test order dependencies,
+               shared state between tests, assertions on timing-sensitive data.
+            2. Selector quality: prefer cy.getByRole / data-cy over CSS chains, ids that look generated, or text that changes.
+            3. Convention breaks: secrets read outside cy.env(), UI login where cy.login() would do, page object
+               rules, missing or unknown test tags.
+            4. Missing coverage: obvious negative paths or edge cases for the behaviour under test.
+
+            Leave inline comments only for concrete problems, each with a suggested fix. Do not comment on formatting
+            (Prettier and ESLint handle it). Finish with one short summary comment.
+          claude_args: |
+            --allowedTools "mcp__github_inline_comment__create_inline_comment,Bash(gh pr comment:*),Bash(gh pr diff:*),Bash(gh pr view:*)"

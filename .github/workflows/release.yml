@@ -1,0 +1,23 @@
+name: Release
+
+# Template repository only (removed by `pnpm run init`).
+# Opens a release PR from Conventional Commits; merging it tags a version and updates CHANGELOG.md,
+# so teams that started from this template can see what changed between versions.
+# Requires: Settings > Actions > General > "Allow GitHub Actions to create and approve pull requests".
+on:
+  push:
+    branches: [main]
+
+permissions:
+  contents: write
+  pull-requests: write
+
+jobs:
+  release-please:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: googleapis/release-please-action@45996ed1f6d02564a971a2fa1b5860e934307cf7 # v5.0.0
+        with:
+          config-file: release-please-config.json
+          manifest-file: .release-please-manifest.json

@@ -1,0 +1,2 @@
+# Whole-project type check before code leaves the machine (CI runs it too).
+pnpm typecheck
