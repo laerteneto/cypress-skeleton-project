@@ -1,6 +1,6 @@
 {
   "name": "create-cypress-skeleton",
-  "version": "3.2.0",
+  "version": "3.2.1",
   "description": "Start a Cypress end-to-end test suite, standalone or inside your app repository: npm create cypress-skeleton",
   "keywords": [
     "cypress",
