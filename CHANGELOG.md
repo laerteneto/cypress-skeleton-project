@@ -1,5 +1,13 @@
 # Changelog
 
+## [3.2.0](https://github.com/laerteneto/cypress-skeleton-project/compare/cypress-skeleton-project-v3.1.0...cypress-skeleton-project-v3.2.0) (2026-12-04)
+
+
+### Features
+
+* add the npm create cypress-skeleton launcher ([#8](https://github.com/laerteneto/cypress-skeleton-project/issues/8)) ([90a9537](https://github.com/laerteneto/cypress-skeleton-project/commit/90a9537c7b8d6e864fe55c4aba1075e3ebc65a10))
+* **init:** set up the app layout in place, inside the app repository ([#7](https://github.com/laerteneto/cypress-skeleton-project/issues/7)) ([31136ee](https://github.com/laerteneto/cypress-skeleton-project/commit/31136ee49e6f0b1ca4aea8d9e24e0fa9d21d6f53))
+
 ## [3.1.0](https://github.com/laerteneto/cypress-skeleton-project/compare/cypress-skeleton-project-v3.0.0...cypress-skeleton-project-v3.1.0) (2026-12-04)
 
 
