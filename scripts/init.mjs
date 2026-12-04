@@ -692,9 +692,10 @@ if (!features['ai-skills']) delete packageJson.scripts['ai:skills:update']
 for (const dependency of removedDependencies) delete packageJson.devDependencies[dependency]
 writeJson('package.json', packageJson)
 
-// 4. Template-only files (versioning of the skeleton itself).
+// 4. Template-only files (versioning of the skeleton itself, the npm launcher).
 remove(
   SELF,
+  'packages',
   '.github/workflows/release.yml',
   'release-please-config.json',
   '.release-please-manifest.json',

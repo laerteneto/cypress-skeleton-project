@@ -5,7 +5,18 @@
       "release-type": "node",
       "package-name": "cypress-skeleton-project",
       "changelog-path": "CHANGELOG.md",
-      "include-v-in-tag": true
+      "include-v-in-tag": true,
+      "extra-files": [
+        {
+          "type": "json",
+          "path": "packages/create-cypress-skeleton/package.json",
+          "jsonpath": "$.version"
+        },
+        {
+          "type": "generic",
+          "path": "packages/create-cypress-skeleton/index.mjs"
+        }
+      ]
     }
   }
 }

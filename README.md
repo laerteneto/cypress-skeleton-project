@@ -33,6 +33,16 @@ minutes, in **TypeScript or JavaScript**, with CI, reporting, code quality gates
 
 ## Start a new project from this template
 
+One command downloads the template, installs it and runs the setup wizard (needs pnpm: `corepack enable`):
+
+```bash
+npm create cypress-skeleton@latest            # anywhere: a standalone test project in cypress-tests/
+cd my-app && npm create cypress-skeleton@latest   # in your app repository: the suite in e2e/
+```
+
+Pass a folder name to choose another one, and wizard options after `--`
+(`npm create cypress-skeleton@latest my-tests -- --language js`). Or do it by hand:
+
 1. Click **Use this template → Create a new repository** on GitHub (or clone it).
 2. Install and run the setup wizard:
 
@@ -65,8 +75,8 @@ minutes, in **TypeScript or JavaScript**, with CI, reporting, code quality gates
 
 ### Inside an app repository
 
-To keep the tests next to the application's code, put this template in a folder of the app repository and run
-the wizard there:
+To keep the tests next to the application's code, run `npm create cypress-skeleton@latest` in the app repository.
+It puts the template in `e2e/` (or the folder you pass) and runs the wizard there. By hand, that is:
 
 ```bash
 cd my-app
@@ -97,6 +107,17 @@ there first if it needs them. Any folder name works (`e2e`, `tests/e2e`…). Run
 copy of the template instead, and the wizard prepares an `e2e/` folder and the CI files for you to copy over.
 If the app uses a pnpm workspace that would include `e2e/`, exclude it (`'!e2e'` in its `pnpm-workspace.yaml`).
 Component testing is not set up in this layout.
+
+### Publishing the npm launcher (maintainers)
+
+`packages/create-cypress-skeleton` is the `npm create cypress-skeleton` launcher. release-please gives it the
+template's version number, and each GitHub release publishes it from `release.yml`, so a launcher always installs
+the template release with the same number. One-time setup:
+
+1. Publish the first version by hand, signed in to npm: `cd packages/create-cypress-skeleton && npm publish`.
+2. On npmjs.com, in the package's **Settings → Trusted publishing**, add GitHub Actions: repository
+   `laerteneto/cypress-skeleton-project`, workflow `release.yml`.
+3. Set the repository variable `NPM_PUBLISH_ENABLED` to `true` (**Settings → Secrets and variables → Actions**).
 
 <!-- </init:template> -->
 
