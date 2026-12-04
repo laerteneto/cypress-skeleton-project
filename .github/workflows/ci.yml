@@ -288,6 +288,48 @@ jobs:
           fi
           exit "$status"
 
+  # Template repository only: the `npm create cypress-skeleton` launcher, packed as npm publishes it, sets the suite
+  # up inside an app repository, and downloads a standalone project from GitHub.
+  launcher-template:
+    name: Template (npm create launcher)
+    needs: static-analysis
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    env:
+      CYPRESS_INSTALL_BINARY: '0'
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - uses: ./.github/actions/setup
+        with:
+          cypress-binary: 'false'
+
+      - name: Pack the launcher
+        working-directory: packages/create-cypress-skeleton
+        run: echo "LAUNCHER=$RUNNER_TEMP/$(npm pack --pack-destination "$RUNNER_TEMP" | tail -n 1)" >> "$GITHUB_ENV"
+
+      - name: Inside an app repository (this branch's template)
+        working-directory: ${{ runner.temp }}
+        env:
+          # A local copy of the template instead of the release download.
+          CREATE_CYPRESS_SKELETON_SOURCE: ${{ github.workspace }}
+        run: |
+          mkdir app
+          git -C app init --quiet
+          cd app
+          npm exec --yes --package="$LAUNCHER" -- create-cypress-skeleton -- --yes
+          test -f .github/workflows/e2e.yml
+          grep -q '"name": "app-e2e"' e2e/package.json
+          cd e2e
+          pnpm verify
+
+      - name: Standalone, downloaded from GitHub (main)
+        working-directory: ${{ runner.temp }}
+        run: |
+          npm exec --yes --package="$LAUNCHER" -- create-cypress-skeleton my-tests --ref main -- --yes
+          cd my-tests
+          pnpm verify
+
   # </init:template>
   # <init:split>
   e2e:

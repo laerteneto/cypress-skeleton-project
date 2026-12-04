@@ -1,0 +1,32 @@
+{
+  "name": "create-cypress-skeleton",
+  "version": "3.1.0",
+  "description": "Start a Cypress end-to-end test suite, standalone or inside your app repository: npm create cypress-skeleton",
+  "keywords": [
+    "cypress",
+    "e2e",
+    "testing",
+    "test-automation",
+    "create",
+    "template"
+  ],
+  "homepage": "https://github.com/laerteneto/cypress-skeleton-project#readme",
+  "bugs": "https://github.com/laerteneto/cypress-skeleton-project/issues",
+  "license": "ISC",
+  "author": "Laerte Neto",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/laerteneto/cypress-skeleton-project.git",
+    "directory": "packages/create-cypress-skeleton"
+  },
+  "type": "module",
+  "bin": {
+    "create-cypress-skeleton": "index.mjs"
+  },
+  "files": [
+    "index.mjs"
+  ],
+  "engines": {
+    "node": ">=22.0.0"
+  }
+}

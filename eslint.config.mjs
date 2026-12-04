@@ -94,7 +94,15 @@ export default defineConfig([
 
   // Code that runs in Node (config, plugins, scripts).
   {
-    files: ['*.{js,mjs,cjs,ts,mts,cts}', 'cypress/plugins/**', 'cypress/config/**', 'scripts/**'],
+    files: [
+      '*.{js,mjs,cjs,ts,mts,cts}',
+      'cypress/plugins/**',
+      'cypress/config/**',
+      'scripts/**',
+      // <init:template>
+      'packages/**'
+      // </init:template>
+    ],
     languageOptions: { globals: { ...globals.node } }
   },
 

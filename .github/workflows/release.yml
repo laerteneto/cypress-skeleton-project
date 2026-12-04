@@ -4,20 +4,51 @@ name: Release
 # Opens a release PR from Conventional Commits; merging it tags a version and updates CHANGELOG.md,
 # so teams that started from this template can see what changed between versions.
 # Requires: Settings > Actions > General > "Allow GitHub Actions to create and approve pull requests".
+#
+# Each release also publishes the npm launcher (packages/create-cypress-skeleton, same version number) with npm
+# trusted publishing: no token, provenance included. Set it up once, then set the repository variable
+# NPM_PUBLISH_ENABLED to 'true' (see "Publishing the npm launcher" in the README).
 on:
   push:
     branches: [main]
 
 permissions:
-  contents: write
-  pull-requests: write
+  contents: read
 
 jobs:
   release-please:
     runs-on: ubuntu-latest
     timeout-minutes: 5
+    permissions:
+      contents: write
+      pull-requests: write
+    outputs:
+      releases-created: ${{ steps.release.outputs.releases_created }}
     steps:
       - uses: googleapis/release-please-action@45996ed1f6d02564a971a2fa1b5860e934307cf7 # v5.0.0
+        id: release
         with:
           config-file: release-please-config.json
           manifest-file: .release-please-manifest.json
+
+  publish-launcher:
+    name: Publish create-cypress-skeleton to npm
+    needs: release-please
+    if: needs.release-please.outputs.releases-created == 'true' && vars.NPM_PUBLISH_ENABLED == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      # npm trusted publishing (OIDC).
+      id-token: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version-file: .nvmrc
+          registry-url: https://registry.npmjs.org
+
+      - name: Publish
+        working-directory: packages/create-cypress-skeleton
+        run: npm publish --access public
