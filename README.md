@@ -115,6 +115,12 @@ Component testing is not set up in this layout.
 template's version number, and each GitHub release publishes it from `release.yml`, so a launcher always installs
 the template release with the same number. Nothing to do by hand: merging a release PR publishes it.
 
+After publishing, the `Check the published launcher` job installs the new version from npm the way users do, inside
+a fresh app repository and as a standalone project, then runs `pnpm verify` in both and the smoke tests in the
+standalone one. It also checks that `@latest` points to the new version. To check a published version again, run the
+**Release** workflow by hand (**Actions → Release → Run workflow**) with that version: it releases nothing. With staged
+publishing (below), the check fails until the version is approved; run it by hand after approving.
+
 How it is set up (already done; repeat only to rebuild it):
 
 - **Trusted publishing:** the package's **Settings → Trusted Publisher** on npmjs.com has a GitHub Actions
