@@ -1,5 +1,12 @@
 # Changelog
 
+## [3.2.2](https://github.com/laerteneto/cypress-skeleton-project/compare/cypress-skeleton-project-v3.2.1...cypress-skeleton-project-v3.2.2) (2026-12-04)
+
+
+### Bug Fixes
+
+* **init:** stop printing git's error when the project has no remote ([#14](https://github.com/laerteneto/cypress-skeleton-project/issues/14)) ([5fd7145](https://github.com/laerteneto/cypress-skeleton-project/commit/5fd714525aa83505ea27902d8236fe92d3fe89d5))
+
 ## [3.2.1](https://github.com/laerteneto/cypress-skeleton-project/compare/cypress-skeleton-project-v3.2.0...cypress-skeleton-project-v3.2.1) (2026-12-04)
 
 
