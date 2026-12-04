@@ -1,4 +1,14 @@
+# Generated / installed
 node_modules
-downloads
-test-results
-screenshots
+pnpm-lock.yaml
+.pnpm-store
+
+# Cypress output
+cypress/downloads
+cypress/screenshots
+cypress/videos
+cypress/reports
+
+# Vendored AI skills (kept byte-identical to upstream so `skills update` stays clean)
+.claude/skills
+.agents

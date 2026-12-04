@@ -1,0 +1,14 @@
+[
+  {
+    "scenario": "wrong password",
+    "username": "tomsmith",
+    "password": "not-the-password",
+    "message": "Your password is invalid!"
+  },
+  {
+    "scenario": "empty credentials",
+    "username": "",
+    "password": "",
+    "message": "Your username is invalid!"
+  }
+]

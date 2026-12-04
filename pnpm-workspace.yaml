@@ -1,0 +1,18 @@
+# pnpm settings (pnpm 11+ reads settings from this file, not from package.json).
+# https://pnpm.io/settings
+
+# Dependencies allowed to run install scripts. Cypress needs its postinstall
+# script to download the test runner binary.
+allowBuilds:
+  cypress: true
+  # Used by tsx (via cy-grep / cypress-split) to read spec files when filtering or splitting.
+  esbuild: true
+
+# Fail fast when the local Node.js version does not satisfy "engines".
+engineStrict: true
+
+# Only silences the warning: cypress-axe has not yet declared support for Cypress 16,
+# but its API (cy.injectAxe / cy.checkA11y) works unchanged. Remove once it does.
+peerDependencyRules:
+  allowedVersions:
+    cypress-axe>cypress: '16'

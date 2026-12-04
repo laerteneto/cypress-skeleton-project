@@ -1,28 +1,26 @@
-# Dependency directories
+# Dependencies
 node_modules/
+.pnpm-store/
 
-# Optional npm cache directory
-.npm
-
-# Cypress data
+# Cypress output
 cypress/downloads/
 cypress/screenshots/
-cypress/videos
-cypress/test-results/
-test-results.xml
+cypress/videos/
+cypress/reports/
 
-# VSCode
-vscode/*
-.vscode/*
+# Local secrets (see cypress.env.example.json)
+cypress.env.json
+.env
+.env.*
+!.env.example
 
-# Runtime data and misc
-.DS_Store
+# Editors and OS
 .idea/
+.vscode/*
+!.vscode/extensions.json
+!.vscode/settings.json
+.DS_Store
+Thumbs.db
 
-#Debug erros and logs
-npm-debug.log*
-yarn-debug.log*
-yarn-error.log*
-
-# Compiler report files
-dist
+# Logs
+*.log

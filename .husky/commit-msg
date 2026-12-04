@@ -1,0 +1,2 @@
+# Enforces Conventional Commits (feat:, fix:, chore: ...), which drive the changelog.
+pnpm exec commitlint --edit "$1"
