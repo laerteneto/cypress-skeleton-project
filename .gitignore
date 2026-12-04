@@ -24,3 +24,7 @@ Thumbs.db
 
 # Logs
 *.log
+
+# CI caches (GitLab / Bitbucket) and Bitbucket test reports
+.cache/
+test-results/

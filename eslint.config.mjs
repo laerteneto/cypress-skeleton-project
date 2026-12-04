@@ -14,6 +14,9 @@ import tseslint from 'typescript-eslint'
 export default defineConfig([
   globalIgnores([
     'node_modules/',
+    '.pnpm-store/',
+    '.cache/',
+    'test-results/',
     'cypress/downloads/',
     'cypress/reports/',
     'cypress/screenshots/',

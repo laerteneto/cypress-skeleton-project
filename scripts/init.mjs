@@ -6,7 +6,7 @@
  *   pnpm run init --yes --language js     non-interactive (CI); every question has a flag
  *
  * What it does:
- *   - asks a few questions (owner, language, test structure, Cypress Cloud, optional modules, URLs)
+ *   - asks a few questions (owner, language, test structure, CI provider, Cypress Cloud, optional modules, URLs)
  *   - removes what you did not choose (files, dependencies, CI jobs, docs sections)
  *   - converts the project to JavaScript if asked (keeps type checking through jsconfig + checkJs)
  *   - removes itself, then reinstalls dependencies
@@ -16,7 +16,7 @@
  * The marker lines are always removed, so the result is clean code.
  */
 import { execFileSync } from 'node:child_process'
-import { existsSync, readdirSync, readFileSync, renameSync, rmSync, statSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, readdirSync, readFileSync, renameSync, rmSync, statSync, writeFileSync } from 'node:fs'
 import { stripTypeScriptTypes } from 'node:module'
 import path from 'node:path'
 import { parseArgs } from 'node:util'
@@ -51,6 +51,7 @@ const { values: flags } = parseArgs({
     company: { type: 'string' },
     language: { type: 'string' },
     structure: { type: 'string' },
+    ci: { type: 'string' },
     cloud: { type: 'boolean' },
     'project-id': { type: 'string' },
     'staging-url': { type: 'string' },
@@ -73,6 +74,8 @@ if (flags.help) {
       --language <ts|js>    TypeScript (default) or JavaScript
       --structure <pom|functional|commands>
                             Test structure: page objects (default), functional helpers, or custom commands only
+      --ci <github|gitlab|bitbucket>
+                            CI provider: GitHub Actions (default), GitLab CI/CD or Bitbucket Pipelines
       --[no-]cloud          Use Cypress Cloud for recording/parallelization (default: no, uses cypress-split)
       --project-id <id>     Cypress Cloud project id
       --staging-url <url>   Base URL of your staging environment
@@ -80,8 +83,8 @@ if (flags.help) {
       --[no-]a11y           Keep accessibility testing with axe-core (default: yes)
       --[no-]ai-prompt      Keep the cy.prompt() example (Cloud only, default: yes)
       --[no-]ai-skills      Keep the official Cypress AI agent skills (default: yes)
-      --[no-]code-security  Keep the CodeQL and dependency review workflows (default: yes). Private
-                            repositories need GitHub Advanced Security (Code Security) for them
+      --[no-]code-security  GitHub only: keep the CodeQL and dependency review workflows (default: yes).
+                            Private repositories need GitHub Advanced Security (Code Security) for them
       --no-install          Skip "pnpm install" at the end`)
   process.exit(0)
 }
@@ -160,11 +163,22 @@ const answers = {
     })
   ),
 
+  ci: await ask(flags.ci, 'github', () =>
+    prompts.select({
+      message: 'Which CI provider does your company use?',
+      options: [
+        { value: 'github', label: 'GitHub Actions', hint: 'full setup: Dependabot, CodeQL, AI review' },
+        { value: 'gitlab', label: 'GitLab CI/CD', hint: 'pipeline + Renovate for dependency updates' },
+        { value: 'bitbucket', label: 'Bitbucket Pipelines', hint: 'pipeline + Renovate for dependency updates' }
+      ]
+    })
+  ),
+
   cloud: await ask(flags.cloud, false, () =>
     prompts.select({
       message: 'How should CI record and parallelize test runs?',
       options: [
-        { value: false, label: 'Free: cypress-split on GitHub Actions', hint: 'no account needed' },
+        { value: false, label: 'Free: cypress-split on your CI machines', hint: 'no account needed' },
         {
           value: true,
           label: 'Cypress Cloud',
@@ -191,14 +205,6 @@ const answers = {
 
   aiSkills: await ask(flags['ai-skills'], true, () =>
     prompts.confirm({ message: 'Include the official Cypress AI agent skills (Claude Code, Cursor, Copilot)?' })
-  ),
-
-  codeSecurity: await ask(flags['code-security'], true, () =>
-    prompts.confirm({
-      message:
-        'Include the CodeQL and dependency review workflows? On private repositories they need ' +
-        'GitHub Advanced Security (Code Security); public repositories always have it.'
-    })
   )
 }
 answers.company = (answers.company ?? '').trim()
@@ -216,6 +222,27 @@ if (!['ts', 'js'].includes(answers.language)) {
   prompts.cancel(`Unknown --language "${answers.language}". Use ts or js.`)
   process.exit(1)
 }
+const CI_PROVIDERS = {
+  github: 'GitHub Actions',
+  gitlab: 'GitLab CI/CD',
+  bitbucket: 'Bitbucket Pipelines'
+}
+if (!(answers.ci in CI_PROVIDERS)) {
+  prompts.cancel(`Unknown --ci "${answers.ci}". Use one of: ${Object.keys(CI_PROVIDERS).join(', ')}.`)
+  process.exit(1)
+}
+
+// CodeQL and dependency review are GitHub features.
+answers.codeSecurity =
+  answers.ci === 'github'
+    ? await ask(flags['code-security'], true, () =>
+        prompts.confirm({
+          message:
+            'Include the CodeQL and dependency review workflows? On private repositories they need ' +
+            'GitHub Advanced Security (Code Security); public repositories always have it.'
+        })
+      )
+    : false
 
 answers.projectId = answers.cloud
   ? await ask(flags['project-id'], '', () =>
@@ -238,6 +265,9 @@ const features = {
   pom: answers.structure === 'pom',
   functional: answers.structure === 'functional',
   commands: answers.structure === 'commands',
+  github: answers.ci === 'github',
+  gitlab: answers.ci === 'gitlab',
+  bitbucket: answers.ci === 'bitbucket',
   cloud: answers.cloud,
   split: !answers.cloud,
   examples: answers.examples,
@@ -252,12 +282,14 @@ prompts.note(
     `Owner:           ${answers.company || '(none: LICENSE and author removed)'}`,
     `Language:        ${answers.language === 'ts' ? 'TypeScript' : 'JavaScript'}`,
     `Test structure:  ${STRUCTURES[answers.structure]}`,
+    `CI provider:     ${CI_PROVIDERS[answers.ci]}`,
     `CI runs:         ${answers.cloud ? 'Cypress Cloud (record + parallel)' : 'cypress-split (free)'}`,
     `Examples:        ${answers.examples ? 'kept' : 'removed'}`,
     `Accessibility:   ${answers.a11y ? 'kept' : 'removed'}`,
     `cy.prompt():     ${answers.aiPrompt ? 'kept' : 'removed'}`,
     `AI skills:       ${answers.aiSkills ? 'kept' : 'removed'}`,
-    `Security scans:  ${answers.codeSecurity ? 'CodeQL + dependency review kept' : 'removed'}`
+    `Security scans:  ${answers.codeSecurity ? 'CodeQL + dependency review kept' : 'removed'}`,
+    `Dependency bot:  ${answers.ci === 'github' ? 'Dependabot' : 'Renovate'}`
   ].join('\n'),
   'Summary'
 )
@@ -276,6 +308,13 @@ if (!flags.yes) {
 
 const remove = (...relativePaths) => {
   for (const relativePath of relativePaths) rmSync(path.join(ROOT, relativePath), { recursive: true, force: true })
+}
+
+/** Moves a file, creating the target folder. Files that do not exist are skipped. */
+const moveFile = (from, to) => {
+  if (!existsSync(path.join(ROOT, from))) return
+  mkdirSync(path.dirname(path.join(ROOT, to)), { recursive: true })
+  renameSync(path.join(ROOT, from), path.join(ROOT, to))
 }
 
 /** Rewrites a file in place. Files that do not exist (removed by an earlier step) are skipped. */
@@ -401,7 +440,37 @@ if (!answers.codeSecurity) {
   editFile('README.md', (markdown) => markdown.replace(/^\| `(codeql|dependency-review)\.yml` .*\n/gm, ''))
 }
 
-// CI badge: point it at the new repository, or drop it when that cannot be determined.
+// CI provider: keep only the chosen pipeline and its dependency-update bot (Dependabot on GitHub, Renovate elsewhere).
+if (answers.ci === 'github') {
+  remove('renovate.json')
+} else {
+  if (answers.ci === 'gitlab') {
+    // GitLab reads code owners and merge request templates from .gitlab/.
+    moveFile('.github/CODEOWNERS', '.gitlab/CODEOWNERS')
+    editFile('.gitlab/CODEOWNERS', (codeowners) =>
+      codeowners
+        .replace(/^# https:\/\/docs\.github\.com.*$/m, '# https://docs.gitlab.com/user/project/codeowners/')
+        .replace('# .github/             @your-org/platform-team', '# .gitlab-ci.yml       @your-org/platform-team')
+    )
+    moveFile('.github/pull_request_template.md', '.gitlab/merge_request_templates/Default.md')
+  }
+  remove('.github')
+}
+// Recommend the editor extension of the chosen provider.
+editFile('.vscode/extensions.json', (json) =>
+  json.replace(
+    '"github.vscode-github-actions"',
+    {
+      github: '"github.vscode-github-actions"',
+      gitlab: '"gitlab.gitlab-workflow"',
+      bitbucket: '"atlassian.atlascode"'
+    }[answers.ci]
+  )
+)
+if (answers.ci !== 'gitlab') remove('.gitlab-ci.yml')
+if (answers.ci !== 'bitbucket') remove('bitbucket-pipelines.yml')
+
+// CI badge (GitHub only): point it at the new repository, or drop it when that cannot be determined.
 const repositorySlug = (() => {
   try {
     const url = execFileSync('git', ['remote', 'get-url', 'origin'], { cwd: ROOT, encoding: 'utf8' }).trim()
@@ -411,7 +480,7 @@ const repositorySlug = (() => {
   }
 })()
 editFile('README.md', (markdown) =>
-  repositorySlug && repositorySlug !== TEMPLATE_REPOSITORY
+  answers.ci === 'github' && repositorySlug && repositorySlug !== TEMPLATE_REPOSITORY
     ? markdown.replaceAll(TEMPLATE_REPOSITORY, repositorySlug)
     : markdown.replace(/^\[!\[CI\]\(.*\n/m, '')
 )
@@ -533,16 +602,35 @@ if (flags.install) {
 run('pnpm', ['exec', 'prettier', '--write', '--log-level=warn', '.'])
 run('pnpm', ['exec', 'eslint', '--fix', '.'])
 
+const CI_NEXT_STEPS = {
+  github: [
+    'Add the APP_USERNAME / APP_PASSWORD secrets: Settings > Secrets and variables > Actions',
+    ...(features.cloud ? ['Add the CYPRESS_RECORD_KEY secret (and the CYPRESS_PROJECT_ID variable)'] : [])
+  ],
+  gitlab: [
+    'Add masked CI/CD variables CYPRESS_APP_USERNAME / CYPRESS_APP_PASSWORD: Settings > CI/CD > Variables',
+    ...(features.cloud ? ['Add the masked CYPRESS_RECORD_KEY variable (and CYPRESS_PROJECT_ID)'] : []),
+    'Schedule the nightly run: Build > Pipeline schedules',
+    'Install Renovate for dependency updates: https://docs.renovatebot.com/getting-started/installing-onboarding/'
+  ],
+  bitbucket: [
+    'Enable Pipelines, then add secured repository variables CYPRESS_APP_USERNAME / CYPRESS_APP_PASSWORD',
+    ...(features.cloud ? ['Add the secured CYPRESS_RECORD_KEY variable (and CYPRESS_PROJECT_ID)'] : []),
+    'Schedule the "nightly" custom pipeline: Pipelines > Schedules',
+    'Install Renovate for dependency updates: https://docs.renovatebot.com/getting-started/installing-onboarding/'
+  ]
+}
+
 prompts.note(
   [
-    '1. Review the changes:          git status',
-    '2. Point the suite at your app: cypress/config/environments.mts',
-    '3. Add secrets locally:         cp cypress.env.example.json cypress.env.json',
-    features.cloud
-      ? '4. Add CYPRESS_RECORD_KEY (secret) and CYPRESS_PROJECT_ID (variable) to GitHub'
-      : '4. Check the CI settings:       .github/workflows/ci.yml',
-    '5. Run the tests:               pnpm cy:open'
-  ].join('\n'),
+    'Review the changes:          git status',
+    'Point the suite at your app: cypress/config/environments.mts',
+    'Add secrets locally:         cp cypress.env.example.json cypress.env.json',
+    'Run the tests:               pnpm cy:open',
+    ...CI_NEXT_STEPS[answers.ci]
+  ]
+    .map((step, index) => `${index + 1}. ${step}`)
+    .join('\n'),
   'Next steps'
 )
 

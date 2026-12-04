@@ -15,11 +15,12 @@ minutes, in **TypeScript or JavaScript**, with CI, reporting, code quality gates
 - **Your choice of test structure**: page objects, functional helpers, or custom commands only
 - **Environment management** with a safety switch that refuses to run against protected environments
 - **Test tags** (`@smoke`, `@regression`…) with typo-proof typing; pull requests run `@smoke`, `main` runs everything
-- **GitHub Actions**: static analysis, parallel E2E runs, JUnit + HTML reports, flaky-test detection, nightly
-  cross-browser regression, CodeQL and dependency review
+- **Your CI provider**: GitHub Actions, GitLab CI/CD or Bitbucket Pipelines, with static analysis, parallel E2E
+  runs, JUnit + HTML reports, flaky-test detection and a nightly cross-browser regression
 - **Parallelization your way**: free with `cypress-split`, or Cypress Cloud (recording, Test Replay, smart balancing)
 - **Quality gates**: Prettier, ESLint (type-aware), `tsc`, Husky + lint-staged, Conventional Commits
-- **Dependabot**: weekly grouped updates, at most 5 open pull requests
+- **Dependency updates**: Dependabot (GitHub) or Renovate (GitLab, Bitbucket), weekly and grouped, at most 5 open
+- **Security** (GitHub): CodeQL and dependency review
 - **AI-ready**: official Cypress agent skills, `AGENTS.md` conventions, optional `cy.prompt()` and AI pull request review
 
 ## Start a new project from this template
@@ -35,29 +36,31 @@ minutes, in **TypeScript or JavaScript**, with CI, reporting, code quality gates
 
    The wizard asks for:
 
-   | Question           | Options                                                                         |
-   | ------------------ | ------------------------------------------------------------------------------- |
-   | Owner              | Company or team: `package.json` author and an all-rights-reserved `LICENSE`     |
-   | Language           | TypeScript (recommended) or JavaScript (still type-checked via `checkJs`)       |
-   | Test structure     | Page objects, functional helpers, or custom commands only (see `AGENTS.md`)     |
-   | CI parallelization | Free `cypress-split`, or Cypress Cloud                                          |
-   | Staging URL        | Written to `cypress/config/environments.mts`                                    |
-   | Examples           | Keep or remove the demo specs (they run against a public demo site)             |
-   | Modules            | Accessibility (axe-core), `cy.prompt()` example (Cloud only), Cypress AI skills |
-   | Security scans     | Keep CodeQL and dependency review (private repos need GitHub Advanced Security) |
+   | Question           | Options                                                                          |
+   | ------------------ | -------------------------------------------------------------------------------- |
+   | Owner              | Company or team: `package.json` author and an all-rights-reserved `LICENSE`      |
+   | Language           | TypeScript (recommended) or JavaScript (still type-checked via `checkJs`)        |
+   | Test structure     | Page objects, functional helpers, or custom commands only (see `AGENTS.md`)      |
+   | CI provider        | GitHub Actions, GitLab CI/CD or Bitbucket Pipelines                              |
+   | CI parallelization | Free `cypress-split`, or Cypress Cloud                                           |
+   | Staging URL        | Written to `cypress/config/environments.mts`                                     |
+   | Examples           | Keep or remove the demo specs (they run against a public demo site)              |
+   | Modules            | Accessibility (axe-core), `cy.prompt()` example (Cloud only), Cypress AI skills  |
+   | Security scans     | GitHub only: CodeQL and dependency review (private repos need Advanced Security) |
 
    It removes what you did not pick (files, dependencies, CI jobs and these template instructions), replaces the
    template's open-source licence and author with your own, points the CI badge at your repository, then
    reinstalls. Every question has a flag for scripted use: `pnpm run init --help`.
 
-3. Commit the result and push. Then follow [CI setup](#ci-setup).
+3. Commit the result and push. Then follow the setup steps for your CI provider in [CI/CD](#cicd).
 
 <!-- </init:template> -->
 
 ## Requirements
 
 - Node.js 22, 24 or 26 (`.nvmrc` pins 24): `nvm use`
-- pnpm, through Corepack: `corepack enable` (the version is pinned in `package.json`)
+- pnpm, through Corepack: `corepack enable` (the version is pinned in `package.json`). Node 25 and later no
+  longer include Corepack: `npm install -g corepack` first.
 
 ## Quick start
 
@@ -143,6 +146,17 @@ The conventions are in [AGENTS.md](AGENTS.md) and walkthroughs in [CONTRIBUTING.
 - Log in with `cy.login()` (cached API session) unless the test is about the login screen.
 - Keep tests independent and tag every `describe` (`@smoke` only for critical paths).
 
+## Component testing
+
+This project tests the running application end to end. Cypress component tests mount single components
+(React, Angular, Vue…) and need the application's source code and build setup, so they belong **in the
+application's repository**, next to the components:
+
+1. In the application repository: `pnpm add -D cypress`, then `pnpm cypress open` → **Component Testing**.
+   Cypress detects the framework and bundler and writes the configuration.
+2. Reuse this project's conventions there: the selector order and "no fixed waits" rules from
+   [AGENTS.md](AGENTS.md), the ESLint setup in `eslint.config.mjs`, and the `cypress-author` skill to write tests.
+
 ## Reports
 
 Each run writes to `cypress/reports/`:
@@ -168,6 +182,15 @@ Commit messages follow [Conventional Commits](https://www.conventionalcommits.or
 
 ## CI/CD
 
+Every provider runs the same pipeline: static analysis → E2E tests split across machines → JUnit report. Pull
+requests run the `@smoke` tests and `main` runs the full suite. A nightly run covers Chrome, Firefox and Edge and
+audits the dependencies. To port it to another provider (Azure DevOps, Jenkins…), see the CI contract in
+[AGENTS.md](AGENTS.md#ci-pipeline-contract).
+
+<!-- <init:github> -->
+
+### GitHub Actions
+
 | Workflow                | Trigger                         | What it does                                                     |
 | ----------------------- | ------------------------------- | ---------------------------------------------------------------- |
 | `ci.yml`                | Pull requests, pushes to `main` | Static analysis → E2E (in parallel) → report                     |
@@ -183,10 +206,7 @@ CodeQL and dependency review are free on public repositories; private repositori
 
 <!-- </init:code-security> -->
 
-Pull requests run the `@smoke` tests; pushes to `main` run the full suite. **Run workflow** on the CI workflow lets
-you choose the browser, tags and environment.
-
-### CI setup
+**Run workflow** on the CI workflow lets you choose the browser, tags and environment.
 
 In **Settings → Secrets and variables → Actions**:
 
@@ -217,6 +237,70 @@ Recommended branch protection for `main` (**Settings → Rules → Rulesets**):
 - Require status checks: `Static analysis`, the `E2E` jobs and `Test report`.
 - Require branches to be up to date and block force pushes.
 
+Add machines to the `container` list in `ci.yml` as the suite grows.
+
+<!-- </init:github> -->
+<!-- <init:gitlab> -->
+
+### GitLab CI/CD
+
+`.gitlab-ci.yml` runs on merge requests, on the default branch, on schedules and on manual runs
+(**Build → Pipelines → Run pipeline**, where you can set `BROWSER`, `GREP_TAGS` and `TEST_ENV`). Test results
+appear in the merge request and in the pipeline's **Tests** tab.
+
+In **Settings → CI/CD → Variables**:
+
+| Name                   | Settings | Needed for                                 |
+| ---------------------- | -------- | ------------------------------------------ |
+| `CYPRESS_APP_USERNAME` | Masked   | Credentials of the test user               |
+| `CYPRESS_APP_PASSWORD` | Masked   | Credentials of the test user               |
+| `TEST_ENV`             |          | Default environment for CI runs (optional) |
+
+<!-- <init:cloud> -->
+
+Cypress Cloud also needs the masked `CYPRESS_RECORD_KEY` variable and, unless the project id is in
+`cypress.config.mts`, the `CYPRESS_PROJECT_ID` variable.
+
+<!-- </init:cloud> -->
+
+- **Nightly run:** create a schedule in **Build → Pipeline schedules** (for example `0 3 * * 1-5` on the
+  default branch). It runs the `nightly` and `audit` jobs.
+- **Protect the default branch:** require merge requests with an approval, and **Pipelines must succeed**
+  (Settings → Merge requests). Code owners are in `.gitlab/CODEOWNERS` (enforced on GitLab Premium).
+- **More machines:** raise `parallel:` on the `e2e` job as the suite grows.
+
+<!-- </init:gitlab> -->
+<!-- <init:bitbucket> -->
+
+### Bitbucket Pipelines
+
+`bitbucket-pipelines.yml` runs on pull requests and on `main`. Two custom pipelines (**Pipelines → Run pipeline**):
+`run-tests` lets you pick the browser, tags and environment; `nightly` runs Chrome, Firefox and Edge plus the
+dependency audit. Test results appear in each step's **Tests** tab.
+
+Enable Pipelines in **Repository settings → Pipelines → Settings**, then add in **Repository variables**:
+
+| Name                   | Settings | Needed for                                 |
+| ---------------------- | -------- | ------------------------------------------ |
+| `CYPRESS_APP_USERNAME` | Secured  | Credentials of the test user               |
+| `CYPRESS_APP_PASSWORD` | Secured  | Credentials of the test user               |
+| `TEST_ENV`             |          | Default environment for CI runs (optional) |
+
+<!-- <init:cloud> -->
+
+Cypress Cloud also needs the secured `CYPRESS_RECORD_KEY` variable and, unless the project id is in
+`cypress.config.mts`, the `CYPRESS_PROJECT_ID` variable.
+
+<!-- </init:cloud> -->
+
+- **Nightly run:** schedule the `nightly` custom pipeline in **Pipelines → Schedules**.
+- **Protect `main`:** in **Repository settings → Branch restrictions**, require an approval and a passing build
+  before merging. Set default reviewers in **Repository settings → Default reviewers**.
+- **More machines:** add copies of the E2E step to the `parallel` blocks as the suite grows. E2E steps use
+  `size: 2x` (8 GB), which counts double against your build minutes.
+
+<!-- </init:bitbucket> -->
+
 ### Parallelization: cypress-split or Cypress Cloud
 
 |                    | cypress-split (default)          | Cypress Cloud                                  |
@@ -226,13 +310,34 @@ Recommended branch protection for `main` (**Settings → Rules → Rulesets**):
 | Debugging failures | Screenshots, videos, HTML report | Test Replay (DOM, network, console), analytics |
 | AI features        | Agent skills                     | `cy.prompt()`, Cloud MCP for agents            |
 
-Increase the `container` list in `ci.yml` as the suite grows.
-
 ### Dependency updates
+
+<!-- <init:github> -->
 
 Dependabot (`.github/dependabot.yml`) checks npm packages and GitHub Actions every Monday, groups related
 updates into one pull request (Cypress, lint tooling, TypeScript tooling, minor/patch), and keeps at most **5**
 open pull requests. Actions are pinned to commit SHAs, which Dependabot also updates.
+
+<!-- </init:github> -->
+<!-- <init:template> -->
+
+GitLab and Bitbucket projects use Renovate instead:
+
+<!-- </init:template> -->
+<!-- <init:gitlab> -->
+
+[Renovate](https://docs.renovatebot.com/) (`renovate.json`) checks npm packages and the CI image every Monday,
+groups related updates into one merge request, and keeps at most **5** open. Install it once for your group or
+project: [Renovate on GitLab](https://docs.renovatebot.com/modules/platform/gitlab/).
+
+<!-- </init:gitlab> -->
+<!-- <init:bitbucket> -->
+
+[Renovate](https://docs.renovatebot.com/) (`renovate.json`) checks npm packages and the CI image every Monday,
+groups related updates into one pull request, and keeps at most **5** open. Install the
+[Mend Renovate app for Bitbucket](https://docs.renovatebot.com/modules/platform/bitbucket/) once for your workspace.
+
+<!-- </init:bitbucket> -->
 
 ## AI tooling
 
@@ -246,7 +351,12 @@ open pull requests. Actions are pinned to commit SHAs, which Dependabot also upd
 <!-- </init:ai-skills> -->
 
 - **[AGENTS.md](AGENTS.md)**: this project's conventions for any AI agent (`CLAUDE.md` imports it).
+
+<!-- <init:github> -->
+
 - **AI pull request review**: `.github/workflows/ai-review.yml`, opt-in.
+
+<!-- </init:github> -->
 
 <!-- <init:ai-prompt> -->
 

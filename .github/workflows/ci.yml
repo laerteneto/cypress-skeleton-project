@@ -90,6 +90,65 @@ jobs:
       - name: Smoke tests
         run: pnpm cy:smoke --browser chrome
 
+  # Template repository only: the GitLab and Bitbucket projects produced by the init script must pass static
+  # analysis, and their pipeline and Renovate files must match the providers' official schemas.
+  pipeline-templates:
+    name: Template (${{ matrix.ci }}, ${{ matrix.runner }})
+    needs: static-analysis
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        ci: [gitlab, bitbucket]
+        runner: [split, cloud]
+    env:
+      PIPELINE_FILE: ${{ matrix.ci == 'gitlab' && '.gitlab-ci.yml' || 'bitbucket-pipelines.yml' }}
+      PIPELINE_SCHEMA: ${{ matrix.ci == 'gitlab' && 'vendor.gitlab-ci' || 'vendor.bitbucket-pipelines' }}
+      # GitLab files use the !reference tag, which the validator only understands with this transform.
+      PIPELINE_TRANSFORM: ${{ matrix.ci == 'gitlab' && '--data-transform=gitlab-ci' || '' }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - uses: ./.github/actions/setup
+        with:
+          cypress-binary: 'false'
+
+      # The project is generated in a copy, so the init script cannot delete the actions this job is running.
+      - name: Copy the template
+        run: cp -a . "$RUNNER_TEMP/project"
+
+      - name: Generate the project (${{ matrix.ci }}, ${{ matrix.runner }})
+        working-directory: ${{ runner.temp }}/project
+        run: >-
+          node scripts/init.mjs --yes --no-install --company "Acme Corp"
+          --ci ${{ matrix.ci }} ${{ matrix.runner == 'cloud' && '--cloud' || '--no-cloud' }}
+
+      - name: Static analysis
+        working-directory: ${{ runner.temp }}/project
+        run: pnpm verify
+
+      - name: Validate the pipeline and Renovate files
+        working-directory: ${{ runner.temp }}/project
+        run: |
+          # shellcheck disable=SC2086 # PIPELINE_TRANSFORM is empty or a single flag
+          pipx run check-jsonschema==0.40.0 --builtin-schema "$PIPELINE_SCHEMA" $PIPELINE_TRANSFORM "$PIPELINE_FILE"
+          pipx run check-jsonschema==0.40.0 --builtin-schema vendor.renovate renovate.json
+
+      - name: Check that only the chosen provider's files are left
+        working-directory: ${{ runner.temp }}/project
+        run: |
+          for file in .github .gitlab-ci.yml bitbucket-pipelines.yml; do
+            if [[ "$file" != "$PIPELINE_FILE" && -e "$file" ]]; then
+              echo "::error::$file should have been removed"
+              exit 1
+            fi
+          done
+          if grep -rn '<init:' --exclude-dir=node_modules --exclude-dir=.git .; then
+            echo "::error::init markers left behind"
+            exit 1
+          fi
+
   # </init:template>
   # <init:split>
   e2e:
