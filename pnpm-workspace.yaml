@@ -11,6 +11,12 @@ allowBuilds:
 # Fail fast when the local Node.js version does not satisfy "engines".
 engineStrict: true
 
+# Security fixes for transitive dependencies whose parents (mocha, @bahmutov/cy-grep) still ask for the vulnerable
+# majors (GHSA-c859-jr93-m5j4 and related minimatch/glob advisories). Remove once they depend on fixed versions.
+overrides:
+  minimatch@>=7.0.0 <11.0.8: ^11.0.10
+  glob@>=13.0.5 <14.0.6: ^14.0.7
+
 # Only silences the warning: cypress-axe has not yet declared support for Cypress 16,
 # but its API (cy.injectAxe / cy.checkA11y) works unchanged. Remove once it does.
 peerDependencyRules:
