@@ -65,21 +65,36 @@ minutes, in **TypeScript or JavaScript**, with CI, reporting, code quality gates
 
 ### Inside an app repository
 
-Pick **Inside an app repository** (`--layout app`) to keep the tests next to the application's code. The wizard
+To keep the tests next to the application's code, put this template in a folder of the app repository and run
+the wizard there:
+
+```bash
+cd my-app
+git clone --depth 1 https://github.com/laerteneto/cypress-skeleton-project.git e2e
+cd e2e
+corepack enable
+pnpm install
+pnpm run init
+```
+
+The wizard sees that it is inside another repository and offers **Inside this repository** (`--layout app`). It
 then:
 
-- moves the whole suite into a self-contained `e2e/` folder with its own `package.json`, `pnpm-lock.yaml`, ESLint,
-  Prettier and `tsconfig.json`, so the app's package manager and tooling do not matter;
-- keeps the CI files at the root, runs them from `e2e/`, and only when `e2e/` or the CI file changes. GitHub files
-  get names that do not clash with yours: `e2e.yml`, `e2e-nightly.yml`, `e2e-ai-review.yml`, `actions/setup-e2e`;
+- keeps the suite in that folder, self-contained, with its own `package.json`, `pnpm-lock.yaml`, ESLint, Prettier
+  and `tsconfig.json`, so the app's package manager and tooling do not matter (it also removes the template's
+  `.git` folder);
+- writes the CI files to the repository root. A CI, Dependabot or Renovate file the repository already has is never
+  overwritten: the wizard puts its version in `e2e/ci-to-merge/` for you to merge by hand;
+- runs the CI jobs from the suite folder, and only when it or the CI file changes. GitHub files get names that do
+  not clash with yours: `e2e.yml`, `e2e-nightly.yml`, `e2e-ai-review.yml`, `actions/setup-e2e`;
 - starts the app before the tests: it asks for the start command (`--app-start`, default `npm start`) and the URL
   to wait for (`--app-url`, default `http://localhost:3000`, also the suite's `local` environment);
 - drops what the app repository already owns: git hooks, commitlint, `LICENSE`, `SECURITY.md`, code owners, issue
   and pull request templates. CodeQL and dependency review are left to the app repository too.
 
-Run the wizard in a fresh copy of this template, then copy `e2e/` and the CI files into your app repository,
-merging any CI, Dependabot or Renovate file it already has. Then check the **Start your app here** step: it runs
-from the repository root, so install the app's dependencies there first if it needs them.
+Then check the **Start your app here** step: it runs from the repository root, so install the app's dependencies
+there first if it needs them. Any folder name works (`e2e`, `tests/e2e`…). Run with `--layout app` in a standalone
+copy of the template instead, and the wizard prepares an `e2e/` folder and the CI files for you to copy over.
 If the app uses a pnpm workspace that would include `e2e/`, exclude it (`'!e2e'` in its `pnpm-workspace.yaml`).
 Component testing is not set up in this layout.
 

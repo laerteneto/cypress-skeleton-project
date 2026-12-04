@@ -75,8 +75,9 @@ if (flags.help) {
   -y, --yes                 Accept defaults for every question that has no flag
       --name <name>         package.json name
       --layout <standalone|app>
-                            Where the tests live: their own repository (default), or an e2e/ folder inside
-                            the application's repository
+                            Where the tests live: their own repository, or inside the application's repository.
+                            Run from a folder inside the app repository (e.g. my-app/e2e) to set it up in place;
+                            app is then the default
       --app-start <command> app layout: command that starts the app in CI (default: npm start)
       --app-url <url>       app layout: URL to wait for before the tests run (default: http://localhost:3000)
       --company <name>      Company or team that owns the project (package.json author, LICENSE copyright)
@@ -122,6 +123,27 @@ const ask = async (flag, fallback, question) => {
 const readJson = (file) => JSON.parse(readFileSync(path.join(ROOT, file), 'utf8'))
 const writeJson = (file, data) => writeFileSync(path.join(ROOT, file), `${JSON.stringify(data, null, 2)}\n`)
 
+/** Runs git and returns its output, or undefined when git fails (not a repository, git not installed…). */
+const git = (cwd, ...args) => {
+  try {
+    return execFileSync('git', ['-C', cwd, ...args], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] }).trim()
+  } catch {
+    return undefined
+  }
+}
+
+/**
+ * The repository this copy was placed in, e.g. my-app/ for a copy in my-app/e2e/. Undefined for a copy that is a
+ * repository of its own, and for one the surrounding repository ignores (a scratch copy, for example).
+ */
+const HOST = (() => {
+  const host = git(path.dirname(ROOT), 'rev-parse', '--show-toplevel')
+  if (!host) return undefined
+  const ignored = git(host, 'check-ignore', `${ROOT}/`) !== undefined
+
+  return ignored ? undefined : host
+})()
+
 prompts.intro('Cypress skeleton setup')
 
 if (!existsSync(path.join(ROOT, 'tsconfig.json'))) {
@@ -140,17 +162,28 @@ const answers = {
     })
   ),
 
-  layout: await ask(flags.layout, 'standalone', () =>
+  // Inside an existing repository, the app layout is the natural choice.
+  layout: await ask(flags.layout, HOST ? 'app' : 'standalone', () =>
     prompts.select({
       message: 'Where will the tests live?',
-      options: [
-        { value: 'standalone', label: 'In their own repository', hint: 'this template as it is' },
-        {
-          value: 'app',
-          label: 'Inside an app repository',
-          hint: 'a self-contained e2e/ folder next to the app code; CI starts the app first'
-        }
-      ]
+      initialValue: HOST ? 'app' : 'standalone',
+      options: HOST
+        ? [
+            {
+              value: 'app',
+              label: `Inside this repository (${path.basename(HOST)})`,
+              hint: `the suite stays in ${path.relative(HOST, ROOT)}/, CI files go to the repository root`
+            },
+            { value: 'standalone', label: 'In their own repository', hint: 'a separate project in this folder' }
+          ]
+        : [
+            { value: 'standalone', label: 'In their own repository', hint: 'this template as it is' },
+            {
+              value: 'app',
+              label: 'Inside an app repository',
+              hint: 'a self-contained e2e/ folder to copy next to the app code; CI starts the app first'
+            }
+          ]
     })
   ),
 
@@ -257,7 +290,7 @@ if (!(answers.ci in CI_PROVIDERS)) {
 
 const LAYOUTS = {
   standalone: 'Standalone repository',
-  app: 'Inside an app repository (e2e/)'
+  app: 'Inside an app repository'
 }
 if (!(answers.layout in LAYOUTS)) {
   prompts.cancel(`Unknown --layout "${answers.layout}". Use one of: ${Object.keys(LAYOUTS).join(', ')}.`)
@@ -267,6 +300,19 @@ const inApp = answers.layout === 'app'
 if (inApp && !flags.install) {
   // The suite gets its own node_modules in e2e/, which the final formatting step needs.
   prompts.cancel('--no-install is not supported with --layout app.')
+  process.exit(1)
+}
+
+// Where the app layout puts things. In place (this copy sits inside the app repository): the suite stays in this
+// folder and the CI files go to the repository root. Otherwise the suite moves into e2e/ next to the CI files, and
+// both are copied into the app repository by hand.
+const inPlace = inApp && HOST !== undefined
+const CI_ROOT = inPlace ? HOST : ROOT
+const SUITE = inPlace ? ROOT : path.join(ROOT, 'e2e')
+/** The suite's folder relative to the repository root, with forward slashes, as CI paths and globs need it. */
+const SUITE_DIR = path.relative(CI_ROOT, SUITE).split(path.sep).join('/')
+if (inApp && !/^[\w.-]+(\/[\w.-]+)*$/.test(SUITE_DIR)) {
+  prompts.cancel(`Rename the folder "${SUITE_DIR}": CI paths need letters, digits, "-", "." or "_" only.`)
   process.exit(1)
 }
 
@@ -319,6 +365,42 @@ answers.aiPrompt = answers.cloud
   ? await ask(flags['ai-prompt'], true, () => prompts.confirm({ message: 'Include the cy.prompt() AI example spec?' }))
   : false
 
+/** CI and dependency-update files the app layout writes to the repository root. */
+const CI_OUTPUTS = {
+  github: [
+    '.github/workflows/e2e.yml',
+    '.github/workflows/e2e-nightly.yml',
+    '.github/workflows/e2e-ai-review.yml',
+    '.github/actions/setup-e2e/action.yml',
+    '.github/dependabot.yml'
+  ],
+  gitlab: ['.gitlab-ci.yml', 'renovate.json'],
+  bitbucket: ['bitbucket-pipelines.yml', 'renovate.json']
+}
+/** Other names under which a repository may already have the same file. */
+const SAME_PURPOSE = {
+  '.github/dependabot.yml': ['.github/dependabot.yml', '.github/dependabot.yaml'],
+  '.gitlab-ci.yml': ['.gitlab-ci.yml', '.gitlab-ci.yaml'],
+  'renovate.json': [
+    'renovate.json',
+    'renovate.json5',
+    '.renovaterc',
+    '.renovaterc.json',
+    '.renovaterc.json5',
+    '.github/renovate.json',
+    '.github/renovate.json5',
+    '.gitlab/renovate.json',
+    '.gitlab/renovate.json5'
+  ]
+}
+/** Inside the suite: our version of every CI file the repository already has, to merge by hand. */
+const MERGE_FOLDER = 'ci-to-merge'
+const conflicts = inPlace
+  ? CI_OUTPUTS[answers.ci].filter((file) =>
+      (SAME_PURPOSE[file] ?? [file]).some((existing) => existsSync(path.join(CI_ROOT, existing)))
+    )
+  : []
+
 // ---------------------------------------------------------------------------------------------------------------------
 // Plan
 // ---------------------------------------------------------------------------------------------------------------------
@@ -347,7 +429,16 @@ const features = {
 prompts.note(
   [
     `Layout:          ${LAYOUTS[answers.layout]}`,
-    ...(inApp ? [`App in CI:       ${answers.appStart}, then wait for ${answers.appUrl}`] : []),
+    ...(inApp
+      ? [
+          `Suite folder:    ${inPlace ? `${SUITE_DIR}/ (stays here)` : 'e2e/ (copy it into your app repository)'}`,
+          `CI files:        ${inPlace ? `${path.basename(CI_ROOT)}/ (repository root)` : 'next to e2e/'}`,
+          ...(conflicts.length > 0
+            ? [`Already there:   ${conflicts.join(', ')} (not overwritten: ours go to ${SUITE_DIR}/${MERGE_FOLDER}/)`]
+            : []),
+          `App in CI:       ${answers.appStart}, then wait for ${answers.appUrl}`
+        ]
+      : []),
     `Owner:           ${answers.company || `(none: ${inApp ? '' : 'LICENSE and '}author removed)`}`,
     `Language:        ${answers.language === 'ts' ? 'TypeScript' : 'JavaScript'}`,
     `Test structure:  ${STRUCTURES[answers.structure]}`,
@@ -674,9 +765,11 @@ if (answers.language === 'js') {
   }
 }
 
-// 7. Inside an app repository: the suite moves into a self-contained e2e/ folder; CI files stay at the root.
-const E2E = 'e2e'
+// 7. Inside an app repository: a self-contained suite folder, with the CI files at the repository root.
 const CI_FILES = { github: '.github', gitlab: '.gitlab-ci.yml', bitbucket: 'bitbucket-pipelines.yml' }
+
+/** CI files written to the repository root (in place), formatted at the end. */
+const placedCiFiles = []
 
 /**
  * Rewrites a CI file for the app layout. Every search must match the template: a miss means the template changed,
@@ -700,6 +793,7 @@ if (inApp) {
   ]
   const comment = (indent) => START_COMMENT.map((line) => `${indent}# ${line}\n`).join('')
   const waitForApp = `pnpm exec wait-on --timeout 120000 ${answers.appUrl}`
+  const dir = SUITE_DIR
 
   // Files the app repository already owns.
   remove(
@@ -716,10 +810,10 @@ if (inApp) {
 
   if (features.github) {
     const pathFilter = (workflow) =>
-      ['e2e/**', `.github/workflows/${workflow}`, '.github/actions/setup-e2e/**']
+      [`${dir}/**`, `.github/workflows/${workflow}`, '.github/actions/setup-e2e/**']
         .map((filePath) => `      - '${filePath}'\n`)
         .join('')
-    const workingDirectory = 'defaults:\n  run:\n    working-directory: e2e\n\njobs:\n'
+    const workingDirectory = `defaults:\n  run:\n    working-directory: ${dir}\n\njobs:\n`
     const startSteps = [
       comment('      '),
       '      - name: Start the app\n',
@@ -731,19 +825,19 @@ if (inApp) {
     ].join('')
     const e2eSteps = [
       ['uses: ./.github/actions/setup\n', 'uses: ./.github/actions/setup-e2e\n'],
-      ['          install: false\n', '          working-directory: e2e\n          install: false\n'],
+      ['          install: false\n', `          working-directory: ${dir}\n          install: false\n`],
       ['      - name: Run Cypress', `${startSteps}      - name: Run Cypress`]
     ]
     const failureArtifacts = [
-      ['            cypress/', '            e2e/cypress/'],
-      ['            e2e/cypress/videos\n', '            e2e/cypress/videos\n            app.log\n']
+      ['            cypress/', `            ${dir}/cypress/`],
+      [`            ${dir}/cypress/videos\n`, `            ${dir}/cypress/videos\n            app.log\n`]
     ]
 
     rewrite('.github/workflows/ci.yml', [
       ['name: CI\n', 'name: E2E\n'],
       [
         '# Pull requests run',
-        "# Runs only when e2e/ or this workflow changes (`paths`): add the app's folders to test app changes too.\n" +
+        `# Runs only when ${dir}/ or this workflow changes (\`paths\`): add the app's folders to test app changes too.\n` +
           '# Pull requests run'
       ],
       [
@@ -756,8 +850,8 @@ if (inApp) {
         '    name: Test report\n    # No checkout in this job: results are downloaded to the workspace root.\n' +
           '    defaults:\n      run:\n        working-directory: .\n'
       ],
-      ['"::warning file=\\(.spec)', '"::warning file=e2e/\\(.spec)'],
-      ['path: cypress/reports', 'path: e2e/cypress/reports'],
+      ['"::warning file=\\(.spec)', `"::warning file=${dir}/\\(.spec)`],
+      ['path: cypress/reports', `path: ${dir}/cypress/reports`],
       ...e2eSteps,
       ...(features.split ? failureArtifacts : [])
     ])
@@ -771,33 +865,33 @@ if (inApp) {
       ['name: AI review\n', 'name: E2E AI review\n'],
       [
         '    types: [opened, synchronize, ready_for_review, reopened]\n',
-        "    types: [opened, synchronize, ready_for_review, reopened]\n    paths:\n      - 'e2e/**'\n"
+        `    types: [opened, synchronize, ready_for_review, reopened]\n    paths:\n      - '${dir}/**'\n`
       ],
-      ['Read AGENTS.md first', 'Read e2e/AGENTS.md first'],
-      ['Review only the diff of this pull request', 'Review only the e2e/ changes of this pull request']
+      ['Read AGENTS.md first', `Read ${dir}/AGENTS.md first`],
+      ['Review only the diff of this pull request', `Review only the ${dir}/ changes of this pull request`]
     ])
     rewrite('.github/actions/setup/action.yml', [
       [
         'Installs pnpm, Node.js (from .nvmrc) and dependencies,',
-        'Installs pnpm, Node.js (from e2e/.nvmrc) and the dependencies of the E2E suite in e2e/,'
+        `Installs pnpm, Node.js (from ${dir}/.nvmrc) and the dependencies of the E2E suite in ${dir}/,`
       ],
-      [/(uses: pnpm\/action-setup@.*\n)/, '$1      with:\n        package_json_file: e2e/package.json\n'],
+      [/(uses: pnpm\/action-setup@.*\n)/, `$1      with:\n        package_json_file: ${dir}/package.json\n`],
       [
         'node-version-file: .nvmrc\n        cache: pnpm\n',
-        'node-version-file: e2e/.nvmrc\n        cache: pnpm\n        cache-dependency-path: e2e/pnpm-lock.yaml\n'
+        `node-version-file: ${dir}/.nvmrc\n        cache: pnpm\n        cache-dependency-path: ${dir}/pnpm-lock.yaml\n`
       ],
-      ["'.devDependencies.cypress' package.json", "'.devDependencies.cypress' e2e/package.json"],
-      ['      shell: bash\n      run: pnpm', '      shell: bash\n      working-directory: e2e\n      run: pnpm']
+      ["'.devDependencies.cypress' package.json", `'.devDependencies.cypress' ${dir}/package.json`],
+      ['      shell: bash\n      run: pnpm', `      shell: bash\n      working-directory: ${dir}\n      run: pnpm`]
     ])
     rewrite('.github/dependabot.yml', [
       [
         '# Dependabot: weekly',
-        '# The E2E suite lives in e2e/. If the repository already has a dependabot.yml, merge these entries into it.\n' +
+        `# The E2E suite lives in ${dir}/. If the repository already has a dependabot.yml, merge these entries into it.\n` +
           '# Dependabot: weekly'
       ],
       [
         '  - package-ecosystem: npm # also handles pnpm-lock.yaml\n    directory: /\n',
-        '  - package-ecosystem: npm # also handles pnpm-lock.yaml\n    directory: /e2e\n'
+        `  - package-ecosystem: npm # also handles pnpm-lock.yaml\n    directory: /${dir}\n`
       ]
     ])
 
@@ -813,29 +907,29 @@ if (inApp) {
     rewrite('.gitlab-ci.yml', [
       [
         '# GitLab CI/CD for the Cypress suite.\n',
-        '# GitLab CI/CD for the Cypress suite in e2e/. If the repository already has a .gitlab-ci.yml, move these\n' +
-          '# jobs into it. Merge requests and the default branch run them only when e2e/ or this file changed.\n'
+        `# GitLab CI/CD for the Cypress suite in ${dir}/. If the repository already has a .gitlab-ci.yml, move these\n` +
+          `# jobs into it. Merge requests and the default branch run them only when ${dir}/ or this file changed.\n`
       ],
-      ['$CI_PROJECT_DIR/.cache/Cypress', '$CI_PROJECT_DIR/e2e/.cache/Cypress'],
-      ['.install:\n  script:\n', '.install:\n  script:\n    - cd e2e\n'],
+      ['$CI_PROJECT_DIR/.cache/Cypress', `$CI_PROJECT_DIR/${dir}/.cache/Cypress`],
+      ['.install:\n  script:\n', `.install:\n  script:\n    - cd ${dir}\n`],
       [
         '.run-cypress:\n  script:\n',
         `.run-cypress:\n  script:\n${comment('    ')}    - |\n` +
           `      (cd "$CI_PROJECT_DIR" && ${answers.appStart}) > "$CI_PROJECT_DIR/app.log" 2>&1 &\n` +
           `    - ${waitForApp}\n`
       ],
-      ['files: [pnpm-lock.yaml]', 'files: [e2e/pnpm-lock.yaml]'],
-      ['paths: [.pnpm-store/, .cache/Cypress/]', 'paths: [e2e/.pnpm-store/, e2e/.cache/Cypress/]'],
-      ['paths: [.pnpm-store/]', 'paths: [e2e/.pnpm-store/]'],
+      ['files: [pnpm-lock.yaml]', `files: [${dir}/pnpm-lock.yaml]`],
+      ['paths: [.pnpm-store/, .cache/Cypress/]', `paths: [${dir}/.pnpm-store/, ${dir}/.cache/Cypress/]`],
+      ['paths: [.pnpm-store/]', `paths: [${dir}/.pnpm-store/]`],
       [
         'paths: [cypress/reports/, cypress/screenshots/, cypress/videos/]',
-        'paths: [e2e/cypress/reports/, e2e/cypress/screenshots/, e2e/cypress/videos/, app.log]'
+        `paths: [${dir}/cypress/reports/, ${dir}/cypress/screenshots/, ${dir}/cypress/videos/, app.log]`
       ],
-      ['junit: cypress/reports/junit/*.xml', 'junit: e2e/cypress/reports/junit/*.xml'],
+      ['junit: cypress/reports/junit/*.xml', `junit: ${dir}/cypress/reports/junit/*.xml`],
       [
         '\nstatic-analysis:\n',
         '\n# Merge requests and default-branch pipelines run the suite only when these files changed.\n' +
-          '.e2e-changes: &e2e-changes\n  - e2e/**/*\n  - .gitlab-ci.yml\n\nstatic-analysis:\n'
+          `.e2e-changes: &e2e-changes\n  - ${dir}/**/*\n  - .gitlab-ci.yml\n\nstatic-analysis:\n`
       ],
       ['    - if: $CI_PIPELINE_SOURCE != "schedule"\n', `    - if: $CI_PIPELINE_SOURCE != "schedule"\n${changes}`],
       [
@@ -856,10 +950,10 @@ if (inApp) {
     const condition = [
       '&e2e-changed\n',
       '          changesets:\n',
-      "            includePaths: ['e2e/**', bitbucket-pipelines.yml]\n"
+      `            includePaths: ['${dir}/**', bitbucket-pipelines.yml]\n`
     ].join('')
     const onChangeSteps = [
-      '    # Pull requests and main run these copies, which skip the suite unless e2e/ or this file changed.\n',
+      `    # Pull requests and main run these copies, which skip the suite unless ${dir}/ or this file changed.\n`,
       ...onChange.map(
         ([step], index) =>
           `    - step: &${step}-on-change\n        <<: *${step}\n        condition: ${index === 0 ? condition : '*e2e-changed\n'}`
@@ -869,16 +963,16 @@ if (inApp) {
     rewrite('bitbucket-pipelines.yml', [
       [
         '# Bitbucket Pipelines for the Cypress suite.\n',
-        '# Bitbucket Pipelines for the Cypress suite in e2e/. If the repository already has a bitbucket-pipelines.yml,\n' +
+        `# Bitbucket Pipelines for the Cypress suite in ${dir}/. If the repository already has a bitbucket-pipelines.yml,\n` +
           '# move these steps into it.\n'
       ],
-      ['files: [pnpm-lock.yaml]', 'files: [e2e/pnpm-lock.yaml]'],
-      ['      path: .pnpm-store\n', '      path: e2e/.pnpm-store\n'],
-      ['      path: .cache/Cypress\n', '      path: e2e/.cache/Cypress\n'],
+      ['files: [pnpm-lock.yaml]', `files: [${dir}/pnpm-lock.yaml]`],
+      ['      path: .pnpm-store\n', `      path: ${dir}/.pnpm-store\n`],
+      ['      path: .cache/Cypress\n', `      path: ${dir}/.cache/Cypress\n`],
       [
         '- &install >-\n            export CYPRESS_CACHE_FOLDER="$BITBUCKET_CLONE_DIR/.cache/Cypress"',
-        '- &install >-\n            cd "$BITBUCKET_CLONE_DIR/e2e" &&\n' +
-          '            export CYPRESS_CACHE_FOLDER="$BITBUCKET_CLONE_DIR/e2e/.cache/Cypress"'
+        `- &install >-\n            cd "$BITBUCKET_CLONE_DIR/${dir}" &&\n` +
+          `            export CYPRESS_CACHE_FOLDER="$BITBUCKET_CLONE_DIR/${dir}/.cache/Cypress"`
       ],
       [
         '          - &run-cypress |\n',
@@ -886,8 +980,8 @@ if (inApp) {
           `            (cd "$BITBUCKET_CLONE_DIR" && ${answers.appStart}) > "$BITBUCKET_CLONE_DIR/app.log" 2>&1 &\n` +
           `            ${waitForApp}\n`
       ],
-      ['          - cypress/', '          - e2e/cypress/'],
-      ['          - e2e/cypress/videos/**\n', '          - e2e/cypress/videos/**\n          - app.log\n'],
+      ['          - cypress/', `          - ${dir}/cypress/`],
+      [`          - ${dir}/cypress/videos/**\n`, `          - ${dir}/cypress/videos/**\n          - app.log\n`],
       ['\npipelines:\n', `${onChangeSteps}\npipelines:\n`],
       [
         /(\npipelines:\n[\s\S]*?)(\n {2}custom:\n)/,
@@ -905,9 +999,9 @@ if (inApp) {
     const { $schema, description, extends: presets, ...rest } = readJson('renovate.json')
     writeJson('renovate.json', {
       $schema,
-      description: `${description} Limited to the E2E suite in e2e/ and the CI file: remove includePaths to cover the whole repository.`,
+      description: `${description} Limited to the E2E suite in ${dir}/ and the CI file: remove includePaths to cover the whole repository.`,
       extends: presets,
-      includePaths: ['e2e/**', CI_FILES[answers.ci]],
+      includePaths: [`${dir}/**`, CI_FILES[answers.ci]],
       ...rest
     })
   }
@@ -929,19 +1023,49 @@ if (inApp) {
       "4. Commit following the application repository's conventions.\n"
     ]
   ])
+  if (dir !== 'e2e') {
+    for (const doc of ['README.md', 'AGENTS.md', 'CONTRIBUTING.md']) {
+      editFile(doc, (markdown) => markdown.replaceAll('`e2e/`', `\`${dir}/\``).replaceAll('cd e2e\n', `cd ${dir}\n`))
+    }
+  }
 
-  // Everything else moves into e2e/: the suite, its tooling and its docs.
-  const staysAtRoot = new Set(['.git', 'node_modules', E2E, ...Object.values(CI_FILES), 'renovate.json'])
-  mkdirSync(path.join(ROOT, E2E), { recursive: true })
-  for (const entry of readdirSync(ROOT)) {
-    if (!staysAtRoot.has(entry)) renameSync(path.join(ROOT, entry), path.join(ROOT, E2E, entry))
+  if (inPlace) {
+    // The CI files go to the repository root. Files the repository already has are never overwritten: ours go to
+    // the merge folder instead, to be merged by hand.
+    for (const file of CI_OUTPUTS[answers.ci]) {
+      const target = conflicts.includes(file) ? path.join(ROOT, MERGE_FOLDER, file) : path.join(CI_ROOT, file)
+      mkdirSync(path.dirname(target), { recursive: true })
+      renameSync(path.join(ROOT, file), target)
+      if (!conflicts.includes(file)) placedCiFiles.push(target)
+    }
+    const leftovers = existsSync(path.join(ROOT, '.github'))
+      ? readdirSync(path.join(ROOT, '.github'), { recursive: true }).filter((entry) =>
+          statSync(path.join(ROOT, '.github', entry)).isFile()
+        )
+      : []
+    if (leftovers.length > 0) throw new Error(`Unexpected files left in .github/: ${leftovers.join(', ')}`)
+    remove('.github')
+
+    // A copy cloned with git still has the template's history; the suite now belongs to the app repository.
+    const gitFolder = path.join(ROOT, '.git')
+    const remote = git(ROOT, 'remote', 'get-url', 'origin') ?? ''
+    if (existsSync(gitFolder) && statSync(gitFolder).isDirectory() && remote.includes(TEMPLATE_REPOSITORY)) {
+      remove('.git')
+    }
+  } else {
+    // Everything else moves into e2e/: the suite, its tooling and its docs.
+    const staysAtRoot = new Set(['.git', 'node_modules', 'e2e', ...Object.values(CI_FILES), 'renovate.json'])
+    mkdirSync(SUITE, { recursive: true })
+    for (const entry of readdirSync(ROOT)) {
+      if (!staysAtRoot.has(entry)) renameSync(path.join(ROOT, entry), path.join(SUITE, entry))
+    }
   }
 }
 
 spinner.stop('Choices applied')
 
 // 8. Install, then format what was generated.
-const PROJECT = inApp ? path.join(ROOT, E2E) : ROOT
+const PROJECT = inApp ? SUITE : ROOT
 const run = (command, args) => execFileSync(command, args, { cwd: PROJECT, stdio: 'inherit' })
 
 if (flags.install) {
@@ -952,11 +1076,15 @@ run('pnpm', ['exec', 'prettier', '--write', '--log-level=warn', '.'])
 run('pnpm', ['exec', 'eslint', '--fix', '.'])
 if (inApp) {
   // The CI files at the root follow the suite's style too.
-  const rootFiles = [CI_FILES[answers.ci], 'renovate.json'].filter((file) => existsSync(path.join(ROOT, file)))
-  const files = rootFiles.map((file) => `../${file}`)
-  run('pnpm', ['exec', 'prettier', '--write', '--log-level=warn', '--config', '.prettierrc.json', ...files])
+  const rootFiles = inPlace
+    ? placedCiFiles
+    : [CI_FILES[answers.ci], 'renovate.json'].map((file) => path.join(ROOT, file)).filter((file) => existsSync(file))
+  const files = rootFiles.map((file) => path.relative(PROJECT, file))
+  if (files.length > 0) {
+    run('pnpm', ['exec', 'prettier', '--write', '--log-level=warn', '--config', '.prettierrc.json', ...files])
+  }
   // The template's own dependencies, replaced by the ones installed in e2e/.
-  remove('node_modules')
+  if (!inPlace) remove('node_modules')
 }
 
 const CI_FILE_NAMES = {
@@ -964,13 +1092,14 @@ const CI_FILE_NAMES = {
   gitlab: '.gitlab-ci.yml',
   bitbucket: 'bitbucket-pipelines.yml'
 }
-const LAYOUT_NEXT_STEPS = inApp
-  ? [
-      'Copy e2e/ and the CI files into your app repository; merge any CI file it already has',
-      `Check how CI starts the app ("Start your app here" in ${CI_FILE_NAMES[answers.ci]})`
-    ]
-  : []
-const prefix = inApp ? 'e2e/' : ''
+const LAYOUT_NEXT_STEPS = [
+  ...(inApp && !inPlace
+    ? ['Copy e2e/ and the CI files into your app repository; merge any CI file it already has']
+    : []),
+  ...conflicts.map((file) => `Merge ${MERGE_FOLDER}/${file} into ${file}, then delete ${MERGE_FOLDER}/`),
+  ...(inApp ? [`Check how CI starts the app ("Start your app here" in ${CI_FILE_NAMES[answers.ci]})`] : [])
+]
+const prefix = inApp && !inPlace ? 'e2e/' : ''
 
 const CI_NEXT_STEPS = {
   github: [
@@ -996,7 +1125,7 @@ prompts.note(
     'Review the changes:          git status',
     ...LAYOUT_NEXT_STEPS,
     `Point the suite at your app: ${prefix}cypress/config/environments.mts`,
-    `Add secrets locally:         ${inApp ? 'cd e2e && ' : ''}cp cypress.env.example.json cypress.env.json`,
+    `Add secrets locally:         ${prefix ? 'cd e2e && ' : ''}cp cypress.env.example.json cypress.env.json`,
     'Run the tests:               pnpm cy:open',
     ...CI_NEXT_STEPS[answers.ci]
   ]

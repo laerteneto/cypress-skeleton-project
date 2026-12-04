@@ -222,6 +222,72 @@ jobs:
           fi
           exit "$status"
 
+  # Template repository only: the wizard run from a folder inside an app repository (tests/e2e/ here) keeps the
+  # suite there, writes the CI files to the app's root, and never overwrites a file the app already has.
+  in-place-template:
+    name: Template (in place, inside an app repository)
+    needs: static-analysis
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    env:
+      APP: ${{ runner.temp }}/app
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - uses: ./.github/actions/setup
+        with:
+          cypress-binary: 'false'
+
+      # An app repository that already has a Dependabot file, with the template cloned into tests/e2e/.
+      - name: Create an app repository
+        run: |
+          mkdir -p "$APP/.github" "$APP/tests"
+          git -C "$APP" init --quiet
+          printf 'version: 2\nupdates:\n  - package-ecosystem: npm\n    directory: /\n    schedule:\n      interval: daily\n' \
+            > "$APP/.github/dependabot.yml"
+          sha256sum "$APP/.github/dependabot.yml" > "$RUNNER_TEMP/dependabot.sha256"
+          cp -a . "$APP/tests/e2e"
+
+      - name: Run the wizard in place (defaults, commands only)
+        working-directory: ${{ runner.temp }}/app/tests/e2e
+        env:
+          CYPRESS_INSTALL_BINARY: '0'
+        run: node scripts/init.mjs --yes --structure commands
+
+      - name: Static analysis (tests/e2e/)
+        working-directory: ${{ runner.temp }}/app/tests/e2e
+        run: pnpm verify
+
+      - name: Lint the generated workflows
+        working-directory: ${{ runner.temp }}/app
+        run: docker run --rm --volume "$PWD:/repo" --workdir /repo rhysd/actionlint:1.7.12 -color
+
+      - name: Validate the Dependabot file to merge
+        working-directory: ${{ runner.temp }}/app
+        run: pipx run check-jsonschema==0.40.0 --builtin-schema vendor.dependabot tests/e2e/ci-to-merge/.github/dependabot.yml
+
+      - name: Check the layout
+        working-directory: ${{ runner.temp }}/app
+        run: |
+          status=0
+          fail() {
+            echo "::error::$1"
+            status=1
+          }
+          sha256sum --check --quiet "$RUNNER_TEMP/dependabot.sha256" || fail "the app's dependabot.yml was changed"
+          for file in .github/workflows/e2e.yml .github/workflows/e2e-nightly.yml .github/actions/setup-e2e/action.yml \
+            tests/e2e/package.json tests/e2e/pnpm-lock.yaml tests/e2e/README.md tests/e2e/AGENTS.md; do
+            [[ -e "$file" ]] || fail "$file is missing"
+          done
+          for file in tests/e2e/.git tests/e2e/.github tests/e2e/.husky tests/e2e/LICENSE tests/e2e/scripts/init.mjs; do
+            [[ ! -e "$file" ]] || fail "$file should have been removed"
+          done
+          grep -q "working-directory: tests/e2e" .github/workflows/e2e.yml || fail "e2e.yml does not run from tests/e2e"
+          if grep -rn '<init:' --exclude-dir=node_modules --exclude-dir=.git .; then
+            fail "init markers left behind"
+          fi
+          exit "$status"
+
   # </init:template>
   # <init:split>
   e2e:
