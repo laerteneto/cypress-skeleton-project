@@ -252,10 +252,17 @@ const remove = (...relativePaths) => {
   for (const relativePath of relativePaths) rmSync(path.join(ROOT, relativePath), { recursive: true, force: true })
 }
 
+/** Rewrites a file in place. Files that do not exist (removed by an earlier step) are skipped. */
 const editFile = (file, transform) => {
   const filePath = path.join(ROOT, file)
-  if (!existsSync(filePath)) return
-  writeFileSync(filePath, transform(readFileSync(filePath, 'utf8')))
+  let content
+  try {
+    content = readFileSync(filePath, 'utf8')
+  } catch (error) {
+    if (error.code === 'ENOENT') return
+    throw error
+  }
+  writeFileSync(filePath, transform(content))
 }
 
 const walk = (directory = ROOT) =>
