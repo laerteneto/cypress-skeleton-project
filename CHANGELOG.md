@@ -1,5 +1,12 @@
 # Changelog
 
+## [3.2.3](https://github.com/laerteneto/cypress-skeleton-project/compare/cypress-skeleton-project-v3.2.2...cypress-skeleton-project-v3.2.3) (2026-12-04)
+
+
+### Bug Fixes
+
+* **init:** say that one AI skills answer covers Claude Code, Cursor and Copilot ([#16](https://github.com/laerteneto/cypress-skeleton-project/issues/16)) ([3ccb072](https://github.com/laerteneto/cypress-skeleton-project/commit/3ccb072dc30457a8a4c00f33704dc87c0bcb4a12))
+
 ## [3.2.2](https://github.com/laerteneto/cypress-skeleton-project/compare/cypress-skeleton-project-v3.2.1...cypress-skeleton-project-v3.2.2) (2026-12-04)
 
 
