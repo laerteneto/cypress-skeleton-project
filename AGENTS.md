@@ -126,6 +126,31 @@ This project uses **custom commands only**.
 Cross-cutting commands (`cy.login()`, `cy.getByDataCy()`, `cy.setNetworkConditions()`, `cy.checkAccessibility()`)
 are shared by every structure and stay in `cypress/support/commands/`.
 
+## CI pipeline contract
+
+Every CI file in this project implements the same contract. Follow it when changing the pipeline or porting it to
+another provider (Azure DevOps, Jenkins, CircleCI…). The existing pipeline file is the reference implementation.
+
+| Job             | When                               | Commands                                                                          |
+| --------------- | ---------------------------------- | --------------------------------------------------------------------------------- |
+| Static analysis | Every pull request and `main` push | `pnpm install --frozen-lockfile` (`CYPRESS_INSTALL_BINARY=0`), then `pnpm verify` |
+| E2E             | After static analysis passes       | `pnpm cypress run --browser <browser>`, split across machines (below)             |
+| Nightly         | Scheduled, weekdays                | Full suite once per browser: chrome, firefox, edge                                |
+| Audit           | Scheduled, with the nightly run    | `pnpm audit --audit-level high`                                                   |
+
+- **Runtime:** the `cypress/browsers` Docker image whose Node.js major matches `.nvmrc`, or a machine with that
+  Node.js version and the browsers installed. Enable pnpm with `corepack enable`.
+- **Pull requests** run only `@smoke`: add `--expose grepTags=@smoke`. `main` runs everything.
+- **Splitting without Cypress Cloud:** set `SPLIT=<machine count>` and `SPLIT_INDEX=<0-based index>` on each
+  machine (cypress-split). With Cypress Cloud: `--record --parallel --group <browser>` and the
+  `CYPRESS_RECORD_KEY` secret.
+- **Secrets:** expose the app credentials as `CYPRESS_APP_USERNAME` / `CYPRESS_APP_PASSWORD`. Optional settings:
+  `TEST_ENV` (environment name), `CYPRESS_BASE_URL` (overrides the environment's URL).
+- **Caching:** the pnpm store (key: `pnpm-lock.yaml`) and the Cypress binary (`CYPRESS_CACHE_FOLDER`).
+- **Results:** publish `cypress/reports/junit/*.xml` as test results; keep `cypress/reports/`,
+  `cypress/screenshots/` and `cypress/videos/` as artifacts for 14 days. Flaky tests are listed in
+  `cypress/reports/flaky-tests.json` and in the run log.
+
 <!-- <init:ai-skills> -->
 
 ## Cypress AI skills

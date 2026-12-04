@@ -1,0 +1,187 @@
+# Bitbucket Pipelines for the Cypress suite.
+#
+# Pull requests: static analysis + the @smoke tests. main: everything.
+# Custom pipelines (Pipelines > Run pipeline):
+#   run-tests  pick the browser, tags and environment
+#   nightly    full suite on Chrome, Firefox and Edge + dependency audit. Schedule it in
+#              Pipelines > Schedules (e.g. daily, branch main).
+# Secrets: Repository settings > Repository variables, secured: CYPRESS_APP_USERNAME, CYPRESS_APP_PASSWORD.
+
+# Node.js (same major as .nvmrc) with Chrome, Firefox and Edge. Renovate keeps the tag up to date.
+image: cypress/browsers:24.22.1
+
+definitions:
+  caches:
+    pnpm:
+      key:
+        files: [pnpm-lock.yaml]
+      path: .pnpm-store
+    cypress-binary:
+      key:
+        files: [pnpm-lock.yaml]
+      path: .cache/Cypress
+
+  scripts:
+    - &install >-
+      export CYPRESS_CACHE_FOLDER="$BITBUCKET_CLONE_DIR/.cache/Cypress" &&
+      corepack enable &&
+      pnpm config set store-dir .pnpm-store &&
+      pnpm install --frozen-lockfile
+    # Runs the suite with BROWSER (default chrome) and GREP_TAGS (pull requests default to @smoke), then copies
+    # the JUnit files where Bitbucket looks for test reports (Tests tab). Extra arguments come from CYPRESS_ARGS.
+    - &run-cypress |
+      if [ -n "$BITBUCKET_PR_ID" ] && [ -z "$GREP_TAGS" ]; then GREP_TAGS=@smoke; fi
+      if [ -n "$GREP_TAGS" ]; then set -- --expose "grepTags=$GREP_TAGS"; else set --; fi
+      status=0
+      pnpm cypress run --browser "${BROWSER:-chrome}" $CYPRESS_ARGS "$@" || status=$?
+      mkdir -p test-results && cp cypress/reports/junit/*.xml test-results/ 2>/dev/null || true
+      exit $status
+
+  steps:
+    - step: &static-analysis
+        name: Static analysis
+        max-time: 10
+        caches: [pnpm]
+        script:
+          - export CYPRESS_INSTALL_BINARY=0
+          - *install
+          - pnpm format:check
+          - pnpm lint
+          - pnpm typecheck
+
+    # <init:split>
+    # Spec files are split evenly across the parallel copies of this step (cypress-split).
+    # Add copies to the parallel blocks below as the suite grows.
+    - step: &e2e
+        name: E2E
+        # Cypress needs more memory than the default 4 GB step.
+        size: 2x
+        max-time: 30
+        caches: [pnpm, cypress-binary]
+        script:
+          - *install
+          - export SPLIT="$BITBUCKET_PARALLEL_STEP_COUNT" SPLIT_INDEX="$BITBUCKET_PARALLEL_STEP"
+          - *run-cypress
+        artifacts:
+          - cypress/reports/**
+          - cypress/screenshots/**
+          - cypress/videos/**
+
+    # </init:split>
+    # <init:cloud>
+    # Cypress Cloud balances specs across the parallel copies of this step using historical durations.
+    # Needs the secured variable CYPRESS_RECORD_KEY, and CYPRESS_PROJECT_ID unless the id is in cypress.config.
+    - step: &e2e-cloud
+        name: E2E (Cypress Cloud)
+        size: 2x
+        max-time: 30
+        caches: [pnpm, cypress-binary]
+        script:
+          - *install
+          - export CYPRESS_ARGS="--record --parallel --group ${BROWSER:-chrome}"
+          - *run-cypress
+        artifacts:
+          - cypress/reports/**
+
+    # </init:cloud>
+    - step: &nightly
+        name: Nightly
+        size: 2x
+        max-time: 60
+        caches: [pnpm, cypress-binary]
+        script:
+          - *install
+          - *run-cypress
+        artifacts:
+          - cypress/reports/**
+          - cypress/screenshots/**
+          - cypress/videos/**
+
+    - step: &audit
+        name: Dependency audit
+        max-time: 10
+        caches: [pnpm]
+        script:
+          - export CYPRESS_INSTALL_BINARY=0
+          - *install
+          - pnpm audit --audit-level high
+
+pipelines:
+  pull-requests:
+    '**':
+      - step: *static-analysis
+      - parallel:
+          steps:
+            # <init:split>
+            - step: *e2e
+            - step: *e2e
+            # </init:split>
+            # <init:cloud>
+            - step: *e2e-cloud
+            - step: *e2e-cloud
+            - step: *e2e-cloud
+            # </init:cloud>
+
+  branches:
+    main:
+      - step: *static-analysis
+      - parallel:
+          steps:
+            # <init:split>
+            - step: *e2e
+            - step: *e2e
+            # </init:split>
+            # <init:cloud>
+            - step: *e2e-cloud
+            - step: *e2e-cloud
+            - step: *e2e-cloud
+            # </init:cloud>
+
+  custom:
+    run-tests:
+      - variables:
+          - name: BROWSER
+            default: chrome
+            allowed-values: [chrome, firefox, edge]
+          - name: GREP_TAGS
+            description: Only run tests with these tags (e.g. "@smoke" or "@api+@smoke"). Empty runs everything.
+          - name: TEST_ENV
+            description: Target environment (see cypress/config/environments.mts). Empty uses the default.
+      - step: *static-analysis
+      - parallel:
+          steps:
+            # <init:split>
+            - step: *e2e
+            - step: *e2e
+            # </init:split>
+            # <init:cloud>
+            - step: *e2e-cloud
+            - step: *e2e-cloud
+            - step: *e2e-cloud
+            # </init:cloud>
+
+    nightly:
+      - parallel:
+          steps:
+            - step:
+                <<: *nightly
+                name: Nightly (chrome)
+                script:
+                  - export BROWSER=chrome
+                  - *install
+                  - *run-cypress
+            - step:
+                <<: *nightly
+                name: Nightly (firefox)
+                script:
+                  - export BROWSER=firefox
+                  - *install
+                  - *run-cypress
+            - step:
+                <<: *nightly
+                name: Nightly (edge)
+                script:
+                  - export BROWSER=edge
+                  - *install
+                  - *run-cypress
+            - step: *audit

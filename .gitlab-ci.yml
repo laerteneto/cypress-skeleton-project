@@ -1,0 +1,140 @@
+# GitLab CI/CD for the Cypress suite.
+#
+# Merge requests: static analysis + the @smoke tests. Default branch: everything.
+# Nightly: full suite on Chrome, Firefox and Edge + dependency audit. Create the schedule in
+#   Build > Pipeline schedules (e.g. "0 3 * * 1-5").
+# Manual runs (Build > Pipelines > Run pipeline) can set BROWSER, GREP_TAGS and TEST_ENV.
+# Secrets: Settings > CI/CD > Variables, masked: CYPRESS_APP_USERNAME, CYPRESS_APP_PASSWORD.
+
+workflow:
+  rules:
+    - if: $CI_PIPELINE_SOURCE == "merge_request_event"
+    - if: $CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH
+    - if: $CI_PIPELINE_SOURCE == "schedule"
+    - if: $CI_PIPELINE_SOURCE == "web"
+
+stages:
+  - static-analysis
+  - test
+
+default:
+  # Node.js (same major as .nvmrc) with Chrome, Firefox and Edge. Renovate keeps the tag up to date.
+  image: cypress/browsers:24.22.1
+  interruptible: true
+
+variables:
+  BROWSER: chrome
+  # Only run tests with these tags, e.g. "@smoke" or "@api+@smoke". Empty runs everything.
+  GREP_TAGS: ''
+  # Keep the Cypress binary inside the project so GitLab can cache it.
+  CYPRESS_CACHE_FOLDER: $CI_PROJECT_DIR/.cache/Cypress
+
+.install:
+  script:
+    - corepack enable
+    - pnpm config set store-dir .pnpm-store
+    - pnpm install --frozen-lockfile
+
+# Runs the suite, adding --expose grepTags=... only when GREP_TAGS is set. Extra arguments come from CYPRESS_ARGS.
+.run-cypress:
+  script:
+    - if [ -n "$GREP_TAGS" ]; then set -- --expose "grepTags=$GREP_TAGS"; else set --; fi
+    - pnpm cypress run --browser "$BROWSER" $CYPRESS_ARGS "$@"
+
+.e2e:
+  stage: test
+  needs: [static-analysis]
+  timeout: 30 minutes
+  cache:
+    key:
+      files: [pnpm-lock.yaml]
+      prefix: e2e
+    paths: [.pnpm-store/, .cache/Cypress/]
+  script:
+    - !reference [.install, script]
+    - !reference [.run-cypress, script]
+  artifacts:
+    when: always
+    expire_in: 14 days
+    paths: [cypress/reports/, cypress/screenshots/, cypress/videos/]
+    reports:
+      # Shown in the merge request widget and the pipeline's Tests tab.
+      junit: cypress/reports/junit/*.xml
+
+static-analysis:
+  stage: static-analysis
+  timeout: 10 minutes
+  rules:
+    - if: $CI_PIPELINE_SOURCE != "schedule"
+  variables:
+    CYPRESS_INSTALL_BINARY: '0'
+  cache:
+    key:
+      files: [pnpm-lock.yaml]
+      prefix: static
+    paths: [.pnpm-store/]
+  script:
+    - !reference [.install, script]
+    - pnpm format:check
+    - pnpm lint
+    - pnpm typecheck
+
+# <init:split>
+e2e:
+  extends: .e2e
+  # Spec files are split evenly across these machines (cypress-split reads CI_NODE_INDEX / CI_NODE_TOTAL).
+  parallel: 2
+  variables:
+    SPLIT: 'true'
+  rules:
+    - if: $CI_PIPELINE_SOURCE == "schedule"
+      when: never
+    - if: $CI_PIPELINE_SOURCE == "merge_request_event"
+      variables:
+        GREP_TAGS: '@smoke'
+    - when: on_success
+
+# </init:split>
+# <init:cloud>
+e2e-cloud:
+  extends: .e2e
+  # Cypress Cloud balances specs across these machines using historical durations.
+  # Needs the masked variable CYPRESS_RECORD_KEY, and CYPRESS_PROJECT_ID unless the id is in cypress.config.
+  parallel: 3
+  variables:
+    CYPRESS_ARGS: --record --parallel --group $BROWSER --tag $CI_PIPELINE_SOURCE
+  rules:
+    # <init:template>
+    # In the template this job only runs when the CI/CD variable CYPRESS_CLOUD_ENABLED is 'true'.
+    - if: $CYPRESS_CLOUD_ENABLED != "true"
+      when: never
+    # </init:template>
+    - if: $CI_PIPELINE_SOURCE == "schedule"
+      when: never
+    - if: $CI_PIPELINE_SOURCE == "merge_request_event"
+      variables:
+        GREP_TAGS: '@smoke'
+    - when: on_success
+
+# </init:cloud>
+nightly:
+  extends: .e2e
+  needs: []
+  timeout: 60 minutes
+  rules:
+    - if: $CI_PIPELINE_SOURCE == "schedule"
+  parallel:
+    matrix:
+      - BROWSER: [chrome, firefox, edge]
+
+audit:
+  stage: test
+  needs: []
+  timeout: 10 minutes
+  rules:
+    - if: $CI_PIPELINE_SOURCE == "schedule"
+  variables:
+    CYPRESS_INSTALL_BINARY: '0'
+  script:
+    - !reference [.install, script]
+    - pnpm audit --audit-level high

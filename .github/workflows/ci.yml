@@ -90,6 +90,54 @@ jobs:
       - name: Smoke tests
         run: pnpm cy:smoke --browser chrome
 
+  # Template repository only: the GitLab and Bitbucket projects produced by the init script must pass static
+  # analysis, and their pipeline and Renovate files must match the providers' official schemas.
+  pipeline-templates:
+    name: Template (${{ matrix.ci }}, ${{ matrix.runner }})
+    needs: static-analysis
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        ci: [gitlab, bitbucket]
+        runner: [split, cloud]
+    env:
+      PIPELINE_FILE: ${{ matrix.ci == 'gitlab' && '.gitlab-ci.yml' || 'bitbucket-pipelines.yml' }}
+      PIPELINE_SCHEMA: ${{ matrix.ci == 'gitlab' && 'vendor.gitlab-ci' || 'vendor.bitbucket-pipelines' }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - uses: ./.github/actions/setup
+        with:
+          cypress-binary: 'false'
+
+      - name: Generate the project (${{ matrix.ci }}, ${{ matrix.runner }})
+        run: >-
+          node scripts/init.mjs --yes --no-install --company "Acme Corp"
+          --ci ${{ matrix.ci }} ${{ matrix.runner == 'cloud' && '--cloud' || '--no-cloud' }}
+
+      - name: Static analysis
+        run: pnpm verify
+
+      - name: Validate the pipeline and Renovate files
+        run: |
+          pipx run check-jsonschema==0.40.0 --builtin-schema "$PIPELINE_SCHEMA" "$PIPELINE_FILE"
+          pipx run check-jsonschema==0.40.0 --builtin-schema vendor.renovate renovate.json
+
+      - name: Check that only the chosen provider's files are left
+        run: |
+          for file in .github .gitlab-ci.yml bitbucket-pipelines.yml; do
+            if [[ "$file" != "$PIPELINE_FILE" && -e "$file" ]]; then
+              echo "::error::$file should have been removed"
+              exit 1
+            fi
+          done
+          if grep -rn '<init:' --exclude-dir=node_modules --exclude-dir=.git .; then
+            echo "::error::init markers left behind"
+            exit 1
+          fi
+
   # </init:template>
   # <init:split>
   e2e:

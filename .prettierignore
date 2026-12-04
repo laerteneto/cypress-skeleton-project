@@ -12,3 +12,7 @@ cypress/reports
 # Vendored AI skills (kept byte-identical to upstream so `skills update` stays clean)
 .claude/skills
 .agents
+
+# CI caches and reports
+.cache
+test-results
