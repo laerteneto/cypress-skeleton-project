@@ -110,14 +110,24 @@ Component testing is not set up in this layout.
 
 ### Publishing the npm launcher (maintainers)
 
-`packages/create-cypress-skeleton` is the `npm create cypress-skeleton` launcher. release-please gives it the
+`packages/create-cypress-skeleton` is the `npm create cypress-skeleton` launcher, published on npm as
+[`create-cypress-skeleton`](https://www.npmjs.com/package/create-cypress-skeleton). release-please gives it the
 template's version number, and each GitHub release publishes it from `release.yml`, so a launcher always installs
-the template release with the same number. One-time setup:
+the template release with the same number. Nothing to do by hand: merging a release PR publishes it.
 
-1. Publish the first version by hand, signed in to npm: `cd packages/create-cypress-skeleton && npm publish`.
-2. On npmjs.com, in the package's **Settings → Trusted publishing**, add GitHub Actions: repository
-   `laerteneto/cypress-skeleton-project`, workflow `release.yml`.
-3. Set the repository variable `NPM_PUBLISH_ENABLED` to `true` (**Settings → Secrets and variables → Actions**).
+How it is set up (already done; repeat only to rebuild it):
+
+- **Trusted publishing:** the package's **Settings → Trusted Publisher** on npmjs.com has a GitHub Actions
+  connection for repository `laerteneto/cypress-skeleton-project` and workflow `release.yml`. The job signs in with
+  OpenID Connect, so no npm token is stored, and npm adds provenance to each version.
+- **Direct publishing:** that connection has **Allow npm publish** ticked, so releases go live without approval.
+  npm marks this "not recommended": unticked, a release only stages the new version, which a maintainer approves on
+  npmjs.com with two-factor authentication. To switch, untick it and change `npm publish` to `npm stage publish` in
+  `release.yml`.
+- **Switch:** the repository variable `NPM_PUBLISH_ENABLED` (`true`) turns the publish job on
+  (**Settings → Secrets and variables → Actions → Variables**).
+- **A new package name** needs its first version published by hand, signed in to npm
+  (`cd packages/create-cypress-skeleton && npm publish`), before a trusted publisher can be added.
 
 <!-- </init:template> -->
 

@@ -6,8 +6,8 @@ name: Release
 # Requires: Settings > Actions > General > "Allow GitHub Actions to create and approve pull requests".
 #
 # Each release also publishes the npm launcher (packages/create-cypress-skeleton, same version number) with npm
-# trusted publishing: no token, provenance included. Set it up once, then set the repository variable
-# NPM_PUBLISH_ENABLED to 'true' (see "Publishing the npm launcher" in the README).
+# trusted publishing: no token, provenance included. Turned on by the repository variable NPM_PUBLISH_ENABLED
+# (see "Publishing the npm launcher" in the README).
 on:
   push:
     branches: [main]
