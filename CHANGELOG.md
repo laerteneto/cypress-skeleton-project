@@ -1,5 +1,12 @@
 # Changelog
 
+## [3.2.1](https://github.com/laerteneto/cypress-skeleton-project/compare/cypress-skeleton-project-v3.2.0...cypress-skeleton-project-v3.2.1) (2026-12-04)
+
+
+### Bug Fixes
+
+* **deps:** override vulnerable minimatch and glob versions ([#11](https://github.com/laerteneto/cypress-skeleton-project/issues/11)) ([455d3fb](https://github.com/laerteneto/cypress-skeleton-project/commit/455d3fbf2696a14756e25cebe57089c92d5b7770))
+
 ## [3.2.0](https://github.com/laerteneto/cypress-skeleton-project/compare/cypress-skeleton-project-v3.1.0...cypress-skeleton-project-v3.2.0) (2026-12-04)
 
 
