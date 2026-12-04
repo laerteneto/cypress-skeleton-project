@@ -105,12 +105,22 @@ jobs:
     env:
       PIPELINE_FILE: ${{ matrix.ci == 'gitlab' && '.gitlab-ci.yml' || 'bitbucket-pipelines.yml' }}
       PIPELINE_SCHEMA: ${{ matrix.ci == 'gitlab' && 'vendor.gitlab-ci' || 'vendor.bitbucket-pipelines' }}
+      # GitLab files use the !reference tag, which the validator only understands with this transform.
+      PIPELINE_TRANSFORM: ${{ matrix.ci == 'gitlab' && '--data-transform=gitlab-ci' || '' }}
+    defaults:
+      run:
+        # The generated project lives in a copy, so the init script cannot delete the actions this job is running.
+        working-directory: ${{ runner.temp }}/project
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
       - uses: ./.github/actions/setup
         with:
           cypress-binary: 'false'
+
+      - name: Copy the template
+        working-directory: .
+        run: cp -a . "$RUNNER_TEMP/project"
 
       - name: Generate the project (${{ matrix.ci }}, ${{ matrix.runner }})
         run: >-
@@ -122,7 +132,8 @@ jobs:
 
       - name: Validate the pipeline and Renovate files
         run: |
-          pipx run check-jsonschema==0.40.0 --builtin-schema "$PIPELINE_SCHEMA" "$PIPELINE_FILE"
+          # shellcheck disable=SC2086 # PIPELINE_TRANSFORM is empty or a single flag
+          pipx run check-jsonschema==0.40.0 --builtin-schema "$PIPELINE_SCHEMA" $PIPELINE_TRANSFORM "$PIPELINE_FILE"
           pipx run check-jsonschema==0.40.0 --builtin-schema vendor.renovate renovate.json
 
       - name: Check that only the chosen provider's files are left

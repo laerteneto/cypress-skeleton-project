@@ -447,6 +447,11 @@ if (answers.ci === 'github') {
   if (answers.ci === 'gitlab') {
     // GitLab reads code owners and merge request templates from .gitlab/.
     moveFile('.github/CODEOWNERS', '.gitlab/CODEOWNERS')
+    editFile('.gitlab/CODEOWNERS', (codeowners) =>
+      codeowners
+        .replace(/^# https:\/\/docs\.github\.com.*$/m, '# https://docs.gitlab.com/user/project/codeowners/')
+        .replace('# .github/             @your-org/platform-team', '# .gitlab-ci.yml       @your-org/platform-team')
+    )
     moveFile('.github/pull_request_template.md', '.gitlab/merge_request_templates/Default.md')
   }
   remove('.github')

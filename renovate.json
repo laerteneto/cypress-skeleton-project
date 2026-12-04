@@ -1,6 +1,6 @@
 {
   "$schema": "https://docs.renovatebot.com/renovate-schema.json",
-  "description": "Weekly grouped dependency updates (GitLab / Bitbucket), mirroring .github/dependabot.yml on GitHub.",
+  "description": "Weekly grouped dependency updates, at most 5 open pull requests.",
   "extends": ["config:recommended"],
   "timezone": "Etc/UTC",
   "schedule": ["before 6am on monday"],
@@ -34,8 +34,8 @@
       "allowedVersions": "<7"
     },
     {
-      "description": "@types/node and the CI image follow the Node.js major in .nvmrc; bump them together with Node.",
-      "matchPackageNames": ["@types/node", "cypress/browsers"],
+      "description": "Node.js (.nvmrc), @types/node and the CI image share one major version: upgrade them together, by hand.",
+      "matchPackageNames": ["node", "@types/node", "cypress/browsers"],
       "matchUpdateTypes": ["major"],
       "enabled": false
     }

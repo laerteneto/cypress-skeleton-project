@@ -52,7 +52,7 @@ minutes, in **TypeScript or JavaScript**, with CI, reporting, code quality gates
    template's open-source licence and author with your own, points the CI badge at your repository, then
    reinstalls. Every question has a flag for scripted use: `pnpm run init --help`.
 
-3. Commit the result and push. Then follow [CI setup](#ci-setup).
+3. Commit the result and push. Then follow the setup steps for your CI provider in [CI/CD](#cicd).
 
 <!-- </init:template> -->
 
@@ -266,7 +266,7 @@ Cypress Cloud also needs the masked `CYPRESS_RECORD_KEY` variable and, unless th
 - **Nightly run:** create a schedule in **Build → Pipeline schedules** (for example `0 3 * * 1-5` on the
   default branch). It runs the `nightly` and `audit` jobs.
 - **Protect the default branch:** require merge requests with an approval, and **Pipelines must succeed**
-  (Settings → Merge requests). Code owners are in `.gitlab/CODEOWNERS`.
+  (Settings → Merge requests). Code owners are in `.gitlab/CODEOWNERS` (enforced on GitLab Premium).
 - **More machines:** raise `parallel:` on the `e2e` job as the suite grows.
 
 <!-- </init:gitlab> -->

@@ -21,22 +21,7 @@ definitions:
         files: [pnpm-lock.yaml]
       path: .cache/Cypress
 
-  scripts:
-    - &install >-
-      export CYPRESS_CACHE_FOLDER="$BITBUCKET_CLONE_DIR/.cache/Cypress" &&
-      corepack enable &&
-      pnpm config set store-dir .pnpm-store &&
-      pnpm install --frozen-lockfile
-    # Runs the suite with BROWSER (default chrome) and GREP_TAGS (pull requests default to @smoke), then copies
-    # the JUnit files where Bitbucket looks for test reports (Tests tab). Extra arguments come from CYPRESS_ARGS.
-    - &run-cypress |
-      if [ -n "$BITBUCKET_PR_ID" ] && [ -z "$GREP_TAGS" ]; then GREP_TAGS=@smoke; fi
-      if [ -n "$GREP_TAGS" ]; then set -- --expose "grepTags=$GREP_TAGS"; else set --; fi
-      status=0
-      pnpm cypress run --browser "${BROWSER:-chrome}" $CYPRESS_ARGS "$@" || status=$?
-      mkdir -p test-results && cp cypress/reports/junit/*.xml test-results/ 2>/dev/null || true
-      exit $status
-
+  # YAML anchors are defined where they are first used: &install in "Static analysis", &run-cypress in "Nightly".
   steps:
     - step: &static-analysis
         name: Static analysis
@@ -44,10 +29,35 @@ definitions:
         caches: [pnpm]
         script:
           - export CYPRESS_INSTALL_BINARY=0
-          - *install
+          - &install >-
+            export CYPRESS_CACHE_FOLDER="$BITBUCKET_CLONE_DIR/.cache/Cypress" COREPACK_ENABLE_DOWNLOAD_PROMPT=0 &&
+            corepack enable &&
+            pnpm config set store-dir .pnpm-store &&
+            pnpm install --frozen-lockfile
           - pnpm format:check
           - pnpm lint
           - pnpm typecheck
+
+    - step: &nightly
+        name: Nightly
+        size: 2x
+        max-time: 60
+        caches: [pnpm, cypress-binary]
+        script:
+          - *install
+          # Runs the suite with BROWSER (default chrome) and GREP_TAGS (pull requests default to @smoke), then copies
+          # the JUnit files where Bitbucket looks for test reports (Tests tab). Extra arguments come from CYPRESS_ARGS.
+          - &run-cypress |
+            if [ -n "$BITBUCKET_PR_ID" ] && [ -z "$GREP_TAGS" ]; then GREP_TAGS=@smoke; fi
+            if [ -n "$GREP_TAGS" ]; then set -- --expose "grepTags=$GREP_TAGS"; else set --; fi
+            status=0
+            pnpm cypress run --browser "${BROWSER:-chrome}" $CYPRESS_ARGS "$@" || status=$?
+            mkdir -p test-results && cp cypress/reports/junit/*.xml test-results/ 2>/dev/null || true
+            exit $status
+        artifacts:
+          - cypress/reports/**
+          - cypress/screenshots/**
+          - cypress/videos/**
 
     # <init:split>
     # Spec files are split evenly across the parallel copies of this step (cypress-split).
@@ -84,19 +94,6 @@ definitions:
           - cypress/reports/**
 
     # </init:cloud>
-    - step: &nightly
-        name: Nightly
-        size: 2x
-        max-time: 60
-        caches: [pnpm, cypress-binary]
-        script:
-          - *install
-          - *run-cypress
-        artifacts:
-          - cypress/reports/**
-          - cypress/screenshots/**
-          - cypress/videos/**
-
     - step: &audit
         name: Dependency audit
         max-time: 10

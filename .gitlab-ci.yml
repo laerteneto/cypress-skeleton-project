@@ -28,6 +28,8 @@ variables:
   GREP_TAGS: ''
   # Keep the Cypress binary inside the project so GitLab can cache it.
   CYPRESS_CACHE_FOLDER: $CI_PROJECT_DIR/.cache/Cypress
+  # Corepack downloads the pnpm version pinned in package.json without asking.
+  COREPACK_ENABLE_DOWNLOAD_PROMPT: '0'
 
 .install:
   script:
