@@ -7,16 +7,25 @@ name: Release
 #
 # Each release also publishes the npm launcher (packages/create-cypress-skeleton, same version number) with npm
 # trusted publishing: no token, provenance included. Turned on by the repository variable NPM_PUBLISH_ENABLED
-# (see "Publishing the npm launcher" in the README).
+# (see "Publishing the npm launcher" in the README). After publishing, the launcher is checked from npm the way users
+# run it: inside an app repository and as a standalone project.
 on:
   push:
     branches: [main]
+  # Checks an already published launcher version again (Actions > Release > Run workflow). Releases nothing.
+  workflow_dispatch:
+    inputs:
+      version:
+        description: Launcher version on npm to check (e.g. 3.2.1). Empty checks the version in package.json.
+        type: string
+        default: ''
 
 permissions:
   contents: read
 
 jobs:
   release-please:
+    if: github.event_name == 'push'
     runs-on: ubuntu-latest
     timeout-minutes: 5
     permissions:
@@ -52,3 +61,73 @@ jobs:
       - name: Publish
         working-directory: packages/create-cypress-skeleton
         run: npm publish --access public
+
+  check-published-launcher:
+    name: Check the published launcher
+    needs: [release-please, publish-launcher]
+    if: ${{ !cancelled() && (needs.publish-launcher.result == 'success' || github.event_name == 'workflow_dispatch') }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    env:
+      # npm create installs the launcher without asking; Corepack downloads pnpm without asking.
+      npm_config_yes: 'true'
+      COREPACK_ENABLE_DOWNLOAD_PROMPT: '0'
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version-file: .nvmrc
+
+      - name: Enable pnpm the way the README tells users to
+        run: corepack enable
+
+      - name: Pick the version to check
+        env:
+          INPUT_VERSION: ${{ inputs.version }}
+        run: echo "VERSION=${INPUT_VERSION:-$(jq -r .version packages/create-cypress-skeleton/package.json)}" >> "$GITHUB_ENV"
+
+      - name: Wait until npm serves the version
+        run: |
+          for attempt in $(seq 1 40); do
+            if [[ "$(npm view "create-cypress-skeleton@$VERSION" version 2>/dev/null)" == "$VERSION" ]]; then
+              echo "create-cypress-skeleton@$VERSION is on npm."
+              exit 0
+            fi
+            echo "Not on npm yet (attempt $attempt of 40)."
+            sleep 15
+          done
+          echo "::error::create-cypress-skeleton@$VERSION was not on npm after 10 minutes (staged and not approved yet?)"
+          exit 1
+
+      - name: Check that npm create cypress-skeleton@latest gets this version
+        if: github.event_name == 'push'
+        run: |
+          latest=$(npm view create-cypress-skeleton dist-tags.latest)
+          if [[ "$latest" != "$VERSION" ]]; then
+            echo "::error::npm's latest tag is $latest, not $VERSION"
+            exit 1
+          fi
+
+      - name: Inside an app repository
+        working-directory: ${{ runner.temp }}
+        run: |
+          mkdir my-app
+          cd my-app
+          git init --quiet
+          npm init --yes > /dev/null
+          npm create "cypress-skeleton@$VERSION" -- --yes
+          test -f .github/workflows/e2e.yml
+          grep -q '"name": "my-app-e2e"' e2e/package.json
+          cd e2e
+          pnpm verify
+
+      - name: Standalone project
+        working-directory: ${{ runner.temp }}
+        run: |
+          mkdir standalone
+          cd standalone
+          npm create "cypress-skeleton@$VERSION" -- --yes
+          cd cypress-tests
+          pnpm verify
+          pnpm cy:smoke --browser chrome
