@@ -303,6 +303,15 @@ jobs:
         with:
           cypress-binary: 'false'
 
+      - name: Check the launcher's version matches its package.json
+        working-directory: packages/create-cypress-skeleton
+        run: |
+          version=$(jq -r .version package.json)
+          if ! grep -q "^const VERSION = '$version'" index.mjs; then
+            echo "::error file=packages/create-cypress-skeleton/index.mjs::VERSION must be $version, like package.json"
+            exit 1
+          fi
+
       - name: Pack the launcher
         working-directory: packages/create-cypress-skeleton
         run: echo "LAUNCHER=$RUNNER_TEMP/$(npm pack --pack-destination "$RUNNER_TEMP" | tail -n 1)" >> "$GITHUB_ENV"

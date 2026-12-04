@@ -13,7 +13,8 @@ import { cpSync, existsSync, mkdirSync, readdirSync, readFileSync, rmSync, write
 import path from 'node:path'
 
 const REPOSITORY = 'laerteneto/cypress-skeleton-project'
-const { version } = JSON.parse(readFileSync(new URL('package.json', import.meta.url), 'utf8'))
+/** Same as package.json; release-please updates both. This launcher installs the template release of this version. */
+const VERSION = '3.1.0' // x-release-please-version
 const isWindows = process.platform === 'win32'
 
 const fail = (message) => {
@@ -56,8 +57,11 @@ const run = (command, args, cwd, env = {}) => {
 const args = process.argv.slice(2).filter((arg) => arg !== '--')
 const folderArg = args[0] && !args[0].startsWith('-') ? args.shift() : undefined
 const refIndex = args.indexOf('--ref')
-const ref = refIndex === -1 ? `cypress-skeleton-project-v${version}` : args.splice(refIndex, 2)[1]
-if (!ref) fail('--ref needs a value: a tag, branch or commit of the template.')
+const ref = refIndex === -1 ? `cypress-skeleton-project-v${VERSION}` : args.splice(refIndex, 2)[1]
+// Only a git ref ends up in the download URL.
+if (!ref || !/^[\w.-]+(\/[\w.-]+)*$/.test(ref) || ref.split('/').includes('..')) {
+  fail('--ref needs a tag, branch or commit of the template (letters, digits, "-", ".", "_" and "/").')
+}
 
 if (args.includes('--help') || args.includes('-h')) {
   console.log(`Usage: npm create cypress-skeleton@latest [folder] -- [wizard options]
