@@ -141,7 +141,7 @@ jobs:
   # </init:split>
   # <init:cloud>
   e2e-cloud:
-    name: E2E Cypress Cloud (${{ inputs.browser || 'chrome' }}, ${{ matrix.container }}/${{ strategy.job-total }})
+    name: E2E Cypress Cloud
     needs: static-analysis
     # <init:template>
     # In the template this job only runs when the repository variable CYPRESS_CLOUD_ENABLED is 'true'.
