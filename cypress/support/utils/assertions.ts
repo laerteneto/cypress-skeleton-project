@@ -3,6 +3,13 @@
  * Shared by every test structure (page objects, functional helpers, custom commands).
  */
 
+/** Asserts the current page finished loading and rendered something. Works for any web application. */
+export const assertPageLoaded = (): void => {
+  cy.document().its('readyState').should('eq', 'complete')
+  cy.title().should('not.be.empty')
+  cy.get('body').should('be.visible')
+}
+
 const textsOf = (selector: string) =>
   cy.get(selector).then(($elements) => Cypress._.map($elements, (element) => element.innerText.trim()))
 

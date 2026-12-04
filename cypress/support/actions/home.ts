@@ -9,6 +9,8 @@
  *  - Generic assertions (sorting, duplicates, downloads) live in support/utils/assertions.
  */
 
+import { assertPageLoaded } from '../utils/assertions'
+
 const path = '/'
 
 export const visitHome = (): void => {
@@ -17,7 +19,5 @@ export const visitHome = (): void => {
 
 /** Asserts the page finished loading and rendered something. */
 export const assertHomeLoaded = (): void => {
-  cy.document().its('readyState').should('eq', 'complete')
-  cy.title().should('not.be.empty')
-  cy.get('body').should('be.visible')
+  assertPageLoaded()
 }

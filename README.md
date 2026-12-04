@@ -37,14 +37,17 @@ minutes, in **TypeScript or JavaScript**, with CI, reporting, code quality gates
 
    | Question           | Options                                                                         |
    | ------------------ | ------------------------------------------------------------------------------- |
+   | Owner              | Company or team: `package.json` author and an all-rights-reserved `LICENSE`     |
    | Language           | TypeScript (recommended) or JavaScript (still type-checked via `checkJs`)       |
    | Test structure     | Page objects, functional helpers, or custom commands only (see `AGENTS.md`)     |
    | CI parallelization | Free `cypress-split`, or Cypress Cloud                                          |
    | Staging URL        | Written to `cypress/config/environments.mts`                                    |
    | Examples           | Keep or remove the demo specs (they run against a public demo site)             |
    | Modules            | Accessibility (axe-core), `cy.prompt()` example (Cloud only), Cypress AI skills |
+   | Security scans     | Keep CodeQL and dependency review (private repos need GitHub Advanced Security) |
 
-   It removes what you did not pick (files, dependencies, CI jobs and these template instructions), then
+   It removes what you did not pick (files, dependencies, CI jobs and these template instructions), replaces the
+   template's open-source licence and author with your own, points the CI badge at your repository, then
    reinstalls. Every question has a flag for scripted use: `pnpm run init --help`.
 
 3. Commit the result and push. Then follow [CI setup](#ci-setup).
@@ -63,6 +66,9 @@ pnpm install                                  # also installs the Cypress binary
 cp cypress.env.example.json cypress.env.json  # local secrets (git-ignored)
 pnpm cy:open                                  # interactive runner
 ```
+
+Fill in `cypress.env.json` with your test user. Values left empty fall back to the environment's `publicDefaults`
+(the demo site's published user), so the example specs run without any secrets.
 
 ## Project structure
 
@@ -170,6 +176,13 @@ Commit messages follow [Conventional Commits](https://www.conventionalcommits.or
 | `dependency-review.yml` | Pull requests                   | Blocks new dependencies with known high/critical vulnerabilities |
 | `ai-review.yml`         | Pull requests (opt-in)          | Claude reviews test changes against `AGENTS.md`                  |
 
+<!-- <init:code-security> -->
+
+CodeQL and dependency review are free on public repositories; private repositories need GitHub Advanced Security
+(Code Security). Without it, delete both workflow files.
+
+<!-- </init:code-security> -->
+
 Pull requests run the `@smoke` tests; pushes to `main` run the full suite. **Run workflow** on the CI workflow lets
 you choose the browser, tags and environment.
 
@@ -177,13 +190,13 @@ you choose the browser, tags and environment.
 
 In **Settings → Secrets and variables → Actions**:
 
-| Name                | Type     | Needed for                                              |
-| ------------------- | -------- | ------------------------------------------------------- |
-| `APP_USERNAME`      | Secret   | Credentials of the test user (`cy.env('APP_USERNAME')`) |
-| `APP_PASSWORD`      | Secret   | Credentials of the test user                            |
-| `TEST_ENV`          | Variable | Default environment for CI runs (optional)              |
-| `AI_REVIEW_ENABLED` | Variable | `true` turns on the AI review workflow                  |
-| `ANTHROPIC_API_KEY` | Secret   | AI review workflow                                      |
+| Name                | Type     | Needed for                                                |
+| ------------------- | -------- | --------------------------------------------------------- |
+| `APP_USERNAME`      | Secret   | Credentials of the test user (`cy.env(['APP_USERNAME'])`) |
+| `APP_PASSWORD`      | Secret   | Credentials of the test user                              |
+| `TEST_ENV`          | Variable | Default environment for CI runs (optional)                |
+| `AI_REVIEW_ENABLED` | Variable | `true` turns on the AI review workflow                    |
+| `ANTHROPIC_API_KEY` | Secret   | AI review workflow                                        |
 
 <!-- <init:cloud> -->
 

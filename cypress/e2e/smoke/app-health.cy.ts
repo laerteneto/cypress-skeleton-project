@@ -1,3 +1,5 @@
+import { assertPageLoaded } from '../../support/utils/assertions'
+
 /**
  * Generic health check that works for any web application: run it first after
  * pointing the suite at a new environment.
@@ -10,8 +12,6 @@ describe('Application health', { tags: ['@smoke'] }, () => {
   it('renders the home page', () => {
     cy.visit('/')
 
-    cy.document().its('readyState').should('eq', 'complete')
-    cy.title().should('not.be.empty')
-    cy.get('body').should('be.visible')
+    assertPageLoaded()
   })
 })

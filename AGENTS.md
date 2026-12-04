@@ -37,7 +37,8 @@ Before you say a change is done: run `pnpm verify` and the specs you touched, an
 ## Conventions (follow them in every change)
 
 - **Selectors**, in order of preference: `cy.getByRole(role, { name })` → `cy.getByDataCy('…')` → `#id`.
-  Never XPath, long CSS chains, generated class names or nth-child. Selectors never appear in specs.
+  Never XPath, long CSS chains, generated class names or nth-child. Selectors never appear in specs
+  (checking visible text with `cy.contains('…')` is fine).
 - **No fixed waits.** Never `cy.wait(<ms>)`. Wait on `cy.intercept()` aliases (`cy.wait('@createOrder')`) or on
   assertions (Cypress retries them).
 - **Authentication:** `cy.login()` is an app action (API login cached with `cy.session`). Use it to set up every test

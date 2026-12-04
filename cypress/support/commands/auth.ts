@@ -6,8 +6,16 @@
  */
 Cypress.Commands.add('login', (username?: string, password?: string) => {
   cy.env(['APP_USERNAME', 'APP_PASSWORD'], { log: false }).then((secrets) => {
-    const user = username ?? (secrets['APP_USERNAME'] as string)
-    const pass = password ?? (secrets['APP_PASSWORD'] as string)
+    const user: unknown = username ?? secrets['APP_USERNAME']
+    const pass: unknown = password ?? secrets['APP_PASSWORD']
+
+    // Fail fast with a clear message instead of a confusing failure later on.
+    if (typeof user !== 'string' || !user || typeof pass !== 'string' || !pass) {
+      throw new Error(
+        'cy.login() needs APP_USERNAME and APP_PASSWORD: set them in cypress.env.json locally ' +
+          '(copy cypress.env.example.json) or as CI secrets, or pass them to cy.login(username, password).'
+      )
+    }
 
     cy.session(
       ['login', user],

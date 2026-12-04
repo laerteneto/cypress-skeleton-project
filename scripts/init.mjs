@@ -6,7 +6,7 @@
  *   pnpm run init --yes --language js     non-interactive (CI); every question has a flag
  *
  * What it does:
- *   - asks a few questions (language, Cypress Cloud, optional modules, URLs)
+ *   - asks a few questions (owner, language, test structure, Cypress Cloud, optional modules, URLs)
  *   - removes what you did not choose (files, dependencies, CI jobs, docs sections)
  *   - converts the project to JavaScript if asked (keeps type checking through jsconfig + checkJs)
  *   - removes itself, then reinstalls dependencies
@@ -24,6 +24,8 @@ import { parseArgs } from 'node:util'
 import * as prompts from '@clack/prompts'
 
 const ROOT = path.resolve(import.meta.dirname, '..')
+/** GitHub repository of the template itself (owner/name). */
+const TEMPLATE_REPOSITORY = 'laerteneto/cypress-skeleton-project'
 const SELF = path.relative(ROOT, import.meta.filename)
 
 const SKIPPED_DIRECTORIES = new Set([
@@ -46,6 +48,7 @@ const { values: flags } = parseArgs({
   options: {
     yes: { type: 'boolean', short: 'y', default: false },
     name: { type: 'string' },
+    company: { type: 'string' },
     language: { type: 'string' },
     structure: { type: 'string' },
     cloud: { type: 'boolean' },
@@ -55,6 +58,7 @@ const { values: flags } = parseArgs({
     a11y: { type: 'boolean' },
     'ai-prompt': { type: 'boolean' },
     'ai-skills': { type: 'boolean' },
+    'code-security': { type: 'boolean' },
     install: { type: 'boolean', default: true },
     help: { type: 'boolean', short: 'h', default: false }
   }
@@ -65,6 +69,7 @@ if (flags.help) {
 
   -y, --yes                 Accept defaults for every question that has no flag
       --name <name>         package.json name
+      --company <name>      Company or team that owns the project (package.json author, LICENSE copyright)
       --language <ts|js>    TypeScript (default) or JavaScript
       --structure <pom|functional|commands>
                             Test structure: page objects (default), functional helpers, or custom commands only
@@ -75,6 +80,8 @@ if (flags.help) {
       --[no-]a11y           Keep accessibility testing with axe-core (default: yes)
       --[no-]ai-prompt      Keep the cy.prompt() example (Cloud only, default: yes)
       --[no-]ai-skills      Keep the official Cypress AI agent skills (default: yes)
+      --[no-]code-security  Keep the CodeQL and dependency review workflows (default: yes). Private
+                            repositories need GitHub Advanced Security (Code Security) for them
       --no-install          Skip "pnpm install" at the end`)
   process.exit(0)
 }
@@ -118,6 +125,13 @@ const answers = {
       message: 'Project name (package.json "name")',
       initialValue: currentName,
       validate: (value) => (/^[a-z0-9@][a-z0-9._/-]*$/.test(value ?? '') ? undefined : 'Use lowercase, digits, - . _ /')
+    })
+  ),
+
+  company: await ask(flags.company, '', () =>
+    prompts.text({
+      message: 'Company or team that owns this project (package.json author and LICENSE; leave empty to skip)',
+      placeholder: 'Acme Corp'
     })
   ),
 
@@ -177,8 +191,17 @@ const answers = {
 
   aiSkills: await ask(flags['ai-skills'], true, () =>
     prompts.confirm({ message: 'Include the official Cypress AI agent skills (Claude Code, Cursor, Copilot)?' })
+  ),
+
+  codeSecurity: await ask(flags['code-security'], true, () =>
+    prompts.confirm({
+      message:
+        'Include the CodeQL and dependency review workflows? On private repositories they need ' +
+        'GitHub Advanced Security (Code Security); public repositories always have it.'
+    })
   )
 }
+answers.company = (answers.company ?? '').trim()
 
 const STRUCTURES = {
   pom: 'Page objects',
@@ -220,18 +243,21 @@ const features = {
   examples: answers.examples,
   a11y: answers.a11y,
   'ai-prompt': answers.aiPrompt,
-  'ai-skills': answers.aiSkills
+  'ai-skills': answers.aiSkills,
+  'code-security': answers.codeSecurity
 }
 
 prompts.note(
   [
+    `Owner:           ${answers.company || '(none: LICENSE and author removed)'}`,
     `Language:        ${answers.language === 'ts' ? 'TypeScript' : 'JavaScript'}`,
     `Test structure:  ${STRUCTURES[answers.structure]}`,
     `CI runs:         ${answers.cloud ? 'Cypress Cloud (record + parallel)' : 'cypress-split (free)'}`,
     `Examples:        ${answers.examples ? 'kept' : 'removed'}`,
     `Accessibility:   ${answers.a11y ? 'kept' : 'removed'}`,
     `cy.prompt():     ${answers.aiPrompt ? 'kept' : 'removed'}`,
-    `AI skills:       ${answers.aiSkills ? 'kept' : 'removed'}`
+    `AI skills:       ${answers.aiSkills ? 'kept' : 'removed'}`,
+    `Security scans:  ${answers.codeSecurity ? 'CodeQL + dependency review kept' : 'removed'}`
   ].join('\n'),
   'Summary'
 )
@@ -370,11 +396,47 @@ if (features.cloud) {
   writeJson('.mcp.json', { mcpServers: { 'cypress-cloud': { type: 'http', url: 'https://mcp.cypress.io/mcp' } } })
 }
 
+if (!answers.codeSecurity) {
+  remove('.github/workflows/codeql.yml', '.github/workflows/dependency-review.yml')
+  editFile('README.md', (markdown) => markdown.replace(/^\| `(codeql|dependency-review)\.yml` .*\n/gm, ''))
+}
+
+// CI badge: point it at the new repository, or drop it when that cannot be determined.
+const repositorySlug = (() => {
+  try {
+    const url = execFileSync('git', ['remote', 'get-url', 'origin'], { cwd: ROOT, encoding: 'utf8' }).trim()
+    return /github\.com[:/]([\w.-]+\/[\w.-]+?)(?:\.git)?$/.exec(url)?.[1]
+  } catch {
+    return undefined
+  }
+})()
+editFile('README.md', (markdown) =>
+  repositorySlug && repositorySlug !== TEMPLATE_REPOSITORY
+    ? markdown.replaceAll(TEMPLATE_REPOSITORY, repositorySlug)
+    : markdown.replace(/^\[!\[CI\]\(.*\n/m, '')
+)
+
+// Ownership: the template's open-source licence and author do not apply to the new project.
+if (answers.company) {
+  writeFileSync(
+    path.join(ROOT, 'LICENSE'),
+    `Copyright (c) ${new Date().getFullYear()} ${answers.company}. All rights reserved.\n\n` +
+      `This software is proprietary and confidential. It may not be copied, modified or distributed\n` +
+      `without the written permission of ${answers.company}.\n`
+  )
+} else {
+  remove('LICENSE')
+}
+
 // 3. package.json: identity, scripts and dependencies.
 const packageJson = readJson('package.json')
 packageJson.name = answers.name
 packageJson.version = '0.1.0'
 packageJson.description = 'End-to-end tests with Cypress'
+packageJson.license = 'UNLICENSED'
+if (answers.company) packageJson.author = answers.company
+else delete packageJson.author
+delete packageJson.keywords
 delete packageJson.repository
 delete packageJson.scripts.init
 

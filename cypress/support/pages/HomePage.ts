@@ -1,3 +1,4 @@
+import { assertPageLoaded } from '../utils/assertions'
 import { BasePage } from './BasePage'
 
 export class HomePage extends BasePage {
@@ -7,9 +8,7 @@ export class HomePage extends BasePage {
 
   /** Asserts the page finished loading and rendered something. */
   assertLoaded(): this {
-    cy.document().its('readyState').should('eq', 'complete')
-    cy.title().should('not.be.empty')
-    cy.get('body').should('be.visible')
+    assertPageLoaded()
 
     return this
   }

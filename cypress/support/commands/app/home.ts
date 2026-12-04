@@ -8,13 +8,12 @@
  *  - Actions are named after what the user does (cy.submitCredentials); assertions start with `assert`.
  *  - Generic assertions (sorting, duplicates, downloads) live in support/utils/assertions.
  */
+import { assertPageLoaded } from '../../utils/assertions'
 
 Cypress.Commands.add('visitHome', () => {
   cy.visit('/')
 })
 
 Cypress.Commands.add('assertHomeLoaded', () => {
-  cy.document().its('readyState').should('eq', 'complete')
-  cy.title().should('not.be.empty')
-  cy.get('body').should('be.visible')
+  assertPageLoaded()
 })
