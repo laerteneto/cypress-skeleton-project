@@ -107,10 +107,6 @@ jobs:
       PIPELINE_SCHEMA: ${{ matrix.ci == 'gitlab' && 'vendor.gitlab-ci' || 'vendor.bitbucket-pipelines' }}
       # GitLab files use the !reference tag, which the validator only understands with this transform.
       PIPELINE_TRANSFORM: ${{ matrix.ci == 'gitlab' && '--data-transform=gitlab-ci' || '' }}
-    defaults:
-      run:
-        # The generated project lives in a copy, so the init script cannot delete the actions this job is running.
-        working-directory: ${{ runner.temp }}/project
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
@@ -118,25 +114,29 @@ jobs:
         with:
           cypress-binary: 'false'
 
+      # The project is generated in a copy, so the init script cannot delete the actions this job is running.
       - name: Copy the template
-        working-directory: .
         run: cp -a . "$RUNNER_TEMP/project"
 
       - name: Generate the project (${{ matrix.ci }}, ${{ matrix.runner }})
+        working-directory: ${{ runner.temp }}/project
         run: >-
           node scripts/init.mjs --yes --no-install --company "Acme Corp"
           --ci ${{ matrix.ci }} ${{ matrix.runner == 'cloud' && '--cloud' || '--no-cloud' }}
 
       - name: Static analysis
+        working-directory: ${{ runner.temp }}/project
         run: pnpm verify
 
       - name: Validate the pipeline and Renovate files
+        working-directory: ${{ runner.temp }}/project
         run: |
           # shellcheck disable=SC2086 # PIPELINE_TRANSFORM is empty or a single flag
           pipx run check-jsonschema==0.40.0 --builtin-schema "$PIPELINE_SCHEMA" $PIPELINE_TRANSFORM "$PIPELINE_FILE"
           pipx run check-jsonschema==0.40.0 --builtin-schema vendor.renovate renovate.json
 
       - name: Check that only the chosen provider's files are left
+        working-directory: ${{ runner.temp }}/project
         run: |
           for file in .github .gitlab-ci.yml bitbucket-pipelines.yml; do
             if [[ "$file" != "$PIPELINE_FILE" && -e "$file" ]]; then
