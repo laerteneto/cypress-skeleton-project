@@ -4,6 +4,14 @@
 [![Cypress](https://img.shields.io/badge/tested%20with-Cypress%2016-04C38E.svg)](https://www.cypress.io/)
 [![pnpm](https://img.shields.io/badge/maintained%20with-pnpm-F69220.svg)](https://pnpm.io/)
 
+<!-- <init:in-app> -->
+
+End-to-end tests for this application. The suite is self-contained in this `e2e/` folder, with its own
+`package.json`, lockfile and tooling, so the application's package manager does not matter.
+**Run every command in this file from `e2e/`.**
+
+<!-- </init:in-app> -->
+
 <!-- <init:template> -->
 
 A production-ready starting point for end-to-end testing with Cypress. Start a new test project from it in
@@ -38,6 +46,7 @@ minutes, in **TypeScript or JavaScript**, with CI, reporting, code quality gates
 
    | Question           | Options                                                                          |
    | ------------------ | -------------------------------------------------------------------------------- |
+   | Layout             | Own repository, or inside your app repository (see below)                        |
    | Owner              | Company or team: `package.json` author and an all-rights-reserved `LICENSE`      |
    | Language           | TypeScript (recommended) or JavaScript (still type-checked via `checkJs`)        |
    | Test structure     | Page objects, functional helpers, or custom commands only (see `AGENTS.md`)      |
@@ -54,6 +63,26 @@ minutes, in **TypeScript or JavaScript**, with CI, reporting, code quality gates
 
 3. Commit the result and push. Then follow the setup steps for your CI provider in [CI/CD](#cicd).
 
+### Inside an app repository
+
+Pick **Inside an app repository** (`--layout app`) to keep the tests next to the application's code. The wizard
+then:
+
+- moves the whole suite into a self-contained `e2e/` folder with its own `package.json`, `pnpm-lock.yaml`, ESLint,
+  Prettier and `tsconfig.json`, so the app's package manager and tooling do not matter;
+- keeps the CI files at the root, runs them from `e2e/`, and only when `e2e/` or the CI file changes. GitHub files
+  get names that do not clash with yours: `e2e.yml`, `e2e-nightly.yml`, `e2e-ai-review.yml`, `actions/setup-e2e`;
+- starts the app before the tests: it asks for the start command (`--app-start`, default `npm start`) and the URL
+  to wait for (`--app-url`, default `http://localhost:3000`, also the suite's `local` environment);
+- drops what the app repository already owns: git hooks, commitlint, `LICENSE`, `SECURITY.md`, code owners, issue
+  and pull request templates. CodeQL and dependency review are left to the app repository too.
+
+Run the wizard in a fresh copy of this template, then copy `e2e/` and the CI files into your app repository,
+merging any CI, Dependabot or Renovate file it already has. Then check the **Start your app here** step: it runs
+from the repository root, so install the app's dependencies there first if it needs them.
+If the app uses a pnpm workspace that would include `e2e/`, exclude it (`'!e2e'` in its `pnpm-workspace.yaml`).
+Component testing is not set up in this layout.
+
 <!-- </init:template> -->
 
 ## Requirements
@@ -64,11 +93,25 @@ minutes, in **TypeScript or JavaScript**, with CI, reporting, code quality gates
 
 ## Quick start
 
+<!-- <init:standalone> -->
+
 ```bash
 pnpm install                                  # also installs the Cypress binary and git hooks
 cp cypress.env.example.json cypress.env.json  # local secrets (git-ignored)
 pnpm cy:open                                  # interactive runner
 ```
+
+<!-- </init:standalone> -->
+<!-- <init:in-app> -->
+
+```bash
+cd e2e
+pnpm install                                  # also installs the Cypress binary
+cp cypress.env.example.json cypress.env.json  # local secrets (git-ignored)
+pnpm cy:open                                  # interactive runner
+```
+
+<!-- </init:in-app> -->
 
 Fill in `cypress.env.json` with your test user. Values left empty fall back to the environment's `publicDefaults`
 (the demo site's published user), so the example specs run without any secrets.
@@ -146,6 +189,8 @@ The conventions are in [AGENTS.md](AGENTS.md) and walkthroughs in [CONTRIBUTING.
 - Log in with `cy.login()` (cached API session) unless the test is about the login screen.
 - Keep tests independent and tag every `describe` (`@smoke` only for critical paths).
 
+<!-- <init:standalone> -->
+
 ## Component testing
 
 This project tests the running application end to end. Cypress component tests mount single components
@@ -156,6 +201,8 @@ application's repository**, next to the components:
    Cypress detects the framework and bundler and writes the configuration.
 2. Reuse this project's conventions there: the selector order and "no fixed waits" rules from
    [AGENTS.md](AGENTS.md), the ESLint setup in `eslint.config.mjs`, and the `cypress-author` skill to write tests.
+
+<!-- </init:standalone> -->
 
 ## Reports
 
@@ -171,6 +218,8 @@ Merge the JUnit files into one with `pnpm report:junit`.
 
 ## Code quality
 
+<!-- <init:standalone> -->
+
 | Check      | Command             | Runs in                       |
 | ---------- | ------------------- | ----------------------------- |
 | Prettier   | `pnpm format:check` | CI, pre-commit (staged files) |
@@ -180,12 +229,35 @@ Merge the JUnit files into one with `pnpm report:junit`.
 
 Commit messages follow [Conventional Commits](https://www.conventionalcommits.org) (checked by a git hook).
 
+<!-- </init:standalone> -->
+<!-- <init:in-app> -->
+
+| Check      | Command             | Runs in                  |
+| ---------- | ------------------- | ------------------------ |
+| Prettier   | `pnpm format:check` | CI                       |
+| ESLint     | `pnpm lint`         | CI                       |
+| TypeScript | `pnpm typecheck`    | CI                       |
+| All three  | `pnpm verify`       | Run it before every push |
+
+Git hooks and commit conventions are the app repository's.
+
+<!-- </init:in-app> -->
+
 ## CI/CD
 
 Every provider runs the same pipeline: static analysis → E2E tests split across machines → JUnit report. Pull
 requests run the `@smoke` tests and `main` runs the full suite. A nightly run covers Chrome, Firefox and Edge and
 audits the dependencies. To port it to another provider (Azure DevOps, Jenkins…), see the CI contract in
 [AGENTS.md](AGENTS.md#ci-pipeline-contract).
+
+<!-- <init:in-app> -->
+
+The CI files live at the repository root and run from `e2e/`. They run only when `e2e/` or the CI file changes:
+add the app's folders to the filter (`paths`, `changes` or `includePaths`) to also run the tests when the app
+changes. Before the tests, CI starts the app (**Start your app here**: it runs from the repository root, so install
+the app's dependencies first if it needs them) and waits for its URL; the app's output is kept as `app.log`.
+
+<!-- </init:in-app> -->
 
 <!-- <init:github> -->
 
@@ -312,6 +384,13 @@ Cypress Cloud also needs the secured `CYPRESS_RECORD_KEY` variable and, unless t
 
 ### Dependency updates
 
+<!-- <init:in-app> -->
+
+The dependency-update configuration below covers only the suite in `e2e/` (and the CI file). If the repository
+already has one, merge these settings into it.
+
+<!-- </init:in-app> -->
+
 <!-- <init:github> -->
 
 Dependabot (`.github/dependabot.yml`) checks npm packages and GitHub Actions every Monday, groups related
@@ -347,6 +426,13 @@ groups related updates into one pull request, and keeps at most **5** open. Inst
   `.claude/skills/` and `.agents/skills/`, so Claude Code, Cursor and GitHub Copilot use them automatically.
   Ask your agent to "write tests for the checkout page" (`cypress-author`), "review this spec" (`cypress-explain`)
   or "run and fix the failing login test" (`cypress-tap`). Update them with `pnpm ai:skills:update`.
+
+<!-- <init:in-app> -->
+
+- The skills, `AGENTS.md` and `CLAUDE.md` live in `e2e/`: start your agent in `e2e/` (or point it there), because
+  some tools only read them at the folder they were started in.
+
+<!-- </init:in-app> -->
 
 <!-- </init:ai-skills> -->
 
