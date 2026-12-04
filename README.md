@@ -41,7 +41,21 @@ cd my-app && npm create cypress-skeleton@latest   # in your app repository: the 
 ```
 
 Pass a folder name to choose another one, and wizard options after `--`
-(`npm create cypress-skeleton@latest my-tests -- --language js`). Or do it by hand:
+(`npm create cypress-skeleton@latest my-tests -- --language js`).
+
+**Which way to start:**
+
+| Way                                                   | Use it when                          | What to know                                                                                                                                                       |
+| ----------------------------------------------------- | ------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `npm create cypress-skeleton@latest` (recommended)    | Almost always                        | Installs the latest release, which is tested from npm after each publish. The new folder has no git remote yet, so the CI badge is removed: add it after you push. |
+| **Use this template** on GitHub, then the steps below | You want the GitHub repository first | The wizard points the CI badge at your repository. You get the template's current `main`, not a release.                                                           |
+| `git clone`, then the steps below                     | You are changing the template itself | Keeps the template's history, and `origin` still points at the template.                                                                                           |
+
+Either way, the wizard ends with a numbered list of next steps: point the suite at your app
+(`cypress/config/environments.mts`), add your local secrets, run `pnpm cy:open`, then set up your CI provider
+([CI/CD](#cicd)).
+
+By hand:
 
 1. Click **Use this template → Create a new repository** on GitHub (or clone it).
 2. Install and run the setup wizard:
