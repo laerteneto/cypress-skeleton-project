@@ -92,7 +92,8 @@ if (flags.help) {
       --[no-]examples       Keep the example specs and page objects (default: yes)
       --[no-]a11y           Keep accessibility testing with axe-core (default: yes)
       --[no-]ai-prompt      Keep the cy.prompt() example (Cloud only, default: yes)
-      --[no-]ai-skills      Keep the official Cypress AI agent skills (default: yes)
+      --[no-]ai-skills      Keep the official Cypress AI agent skills, which work with
+                            Claude Code, Cursor and Copilot (default: yes)
       --[no-]code-security  GitHub only: keep the CodeQL and dependency review workflows (default: yes).
                             Private repositories need GitHub Advanced Security (Code Security) for them
       --no-install          Skip "pnpm install" at the end (standalone layout only)`)
@@ -260,7 +261,9 @@ const answers = {
   a11y: await ask(flags.a11y, true, () => prompts.confirm({ message: 'Include accessibility testing (axe-core)?' })),
 
   aiSkills: await ask(flags['ai-skills'], true, () =>
-    prompts.confirm({ message: 'Include the official Cypress AI agent skills (Claude Code, Cursor, Copilot)?' })
+    prompts.confirm({
+      message: 'Include the official Cypress AI agent skills? (works with Claude Code, Cursor and Copilot)'
+    })
   )
 }
 answers.company = (answers.company ?? '').trim()
