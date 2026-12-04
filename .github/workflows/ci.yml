@@ -149,6 +149,79 @@ jobs:
             exit 1
           fi
 
+  # Template repository only: the "inside an app repository" layout (GitHub Actions, one test structure) must
+  # produce a self-contained e2e/ folder that passes static analysis, valid workflows, and none of the files the
+  # app repository already owns.
+  app-layout-template:
+    name: Template (inside an app repository)
+    needs: static-analysis
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - uses: ./.github/actions/setup
+        with:
+          cypress-binary: 'false'
+
+      # The project is generated in a copy, so the init script cannot delete the actions this job is running.
+      - name: Copy the template
+        run: cp -a . "$RUNNER_TEMP/project"
+
+      - name: Generate the project (app layout, functional helpers)
+        working-directory: ${{ runner.temp }}/project
+        env:
+          CYPRESS_INSTALL_BINARY: '0'
+        run: >-
+          node scripts/init.mjs --yes --layout app --structure functional --company "Acme Corp"
+          --app-start "npm ci && npm start" --app-url http://localhost:4200
+
+      - name: Static analysis (e2e/)
+        working-directory: ${{ runner.temp }}/project/e2e
+        run: pnpm verify
+
+      - name: Lint the generated workflows
+        working-directory: ${{ runner.temp }}/project
+        run: docker run --rm --volume "$PWD:/repo" --workdir /repo rhysd/actionlint:1.7.12 -color
+
+      - name: Validate the generated Dependabot file
+        working-directory: ${{ runner.temp }}/project
+        run: pipx run check-jsonschema==0.40.0 --builtin-schema vendor.dependabot .github/dependabot.yml
+
+      - name: Check the layout
+        working-directory: ${{ runner.temp }}/project
+        run: |
+          status=0
+          root=$(find . -mindepth 1 -maxdepth 1 ! -name .git -printf '%P\n' | sort | paste -sd ' ' -)
+          if [[ "$root" != ".github e2e" ]]; then
+            echo "::error::Only .github/ and e2e/ should be left at the root, found: $root"
+            status=1
+          fi
+          for file in .husky commitlint.config.mjs lint-staged.config.mjs LICENSE SECURITY.md CHANGELOG.md \
+            release-please-config.json .release-please-manifest.json .github/CODEOWNERS .github/ISSUE_TEMPLATE \
+            .github/pull_request_template.md .github/workflows/ci.yml .github/workflows/release.yml \
+            .github/workflows/codeql.yml .github/workflows/dependency-review.yml .github/actions/setup scripts/init.mjs; do
+            for location in "$file" "e2e/$file"; do
+              if [[ -e "$location" ]]; then
+                echo "::error::$location should have been removed"
+                status=1
+              fi
+            done
+          done
+          for file in e2e/package.json e2e/pnpm-lock.yaml e2e/pnpm-workspace.yaml e2e/README.md e2e/AGENTS.md \
+            e2e/eslint.config.mjs e2e/.prettierrc.json e2e/tsconfig.json .github/workflows/e2e.yml \
+            .github/workflows/e2e-nightly.yml .github/actions/setup-e2e/action.yml; do
+            if [[ ! -e "$file" ]]; then
+              echo "::error::$file is missing"
+              status=1
+            fi
+          done
+          if grep -rn '<init:' --exclude-dir=node_modules --exclude-dir=.git .; then
+            echo "::error::init markers left behind"
+            status=1
+          fi
+          exit "$status"
+
   # </init:template>
   # <init:split>
   e2e:

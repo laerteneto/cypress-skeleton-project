@@ -15,6 +15,8 @@ are in [AGENTS.md](AGENTS.md) (written for AI agents, and just as valid for huma
    - `refactor:`, `chore:`, `ci:`, `docs:`, `test:`
 5. Open a pull request. CI runs static analysis and the `@smoke` suite; the full suite runs after merge.
 
+<!-- <init:standalone> -->
+
 Git hooks (installed automatically by `pnpm install`):
 
 | Hook         | What it runs                                    |
@@ -22,6 +24,8 @@ Git hooks (installed automatically by `pnpm install`):
 | `pre-commit` | ESLint + Prettier on staged files (lint-staged) |
 | `commit-msg` | commitlint (Conventional Commits)               |
 | `pre-push`   | Type check of the whole project                 |
+
+<!-- </init:standalone> -->
 
 ## Adding a feature to the suite
 

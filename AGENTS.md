@@ -8,6 +8,14 @@ Humans: the same rules are explained in more detail in [README.md](README.md) an
 End-to-end test suite built with **Cypress 16**, **pnpm** and **Node.js 24** (see `.nvmrc`).
 The suite tests a web application; it is not an application itself.
 
+<!-- <init:in-app> -->
+
+The suite lives in `e2e/` inside the application's repository and has its own `package.json`, lockfile, ESLint,
+Prettier and TypeScript setup. Run every command below from `e2e/`, and keep suite changes inside it (the CI files
+at the repository root are the exception). Do not add the suite's dependencies to the app's `package.json`.
+
+<!-- </init:in-app> -->
+
 ## Commands
 
 | Task                                 | Command                                         |
@@ -150,6 +158,14 @@ another provider (Azure DevOps, Jenkins, CircleCI…). The existing pipeline fil
 - **Results:** publish `cypress/reports/junit/*.xml` as test results; keep `cypress/reports/`,
   `cypress/screenshots/` and `cypress/videos/` as artifacts for 14 days. Flaky tests are listed in
   `cypress/reports/flaky-tests.json` and in the run log.
+
+<!-- <init:in-app> -->
+
+In this repository the CI files live at the root and run from `e2e/` (the paths above are relative to it), only
+when `e2e/` or the CI file changes. E2E jobs start the app from the repository root in the background, then wait
+for its URL with `pnpm exec wait-on`, before running Cypress.
+
+<!-- </init:in-app> -->
 
 <!-- <init:ai-skills> -->
 

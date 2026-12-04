@@ -6,9 +6,10 @@
  *   pnpm run init --yes --language js     non-interactive (CI); every question has a flag
  *
  * What it does:
- *   - asks a few questions (owner, language, test structure, CI provider, Cypress Cloud, optional modules, URLs)
+ *   - asks a few questions (layout, owner, language, test structure, CI provider, Cypress Cloud, modules, URLs)
  *   - removes what you did not choose (files, dependencies, CI jobs, docs sections)
  *   - converts the project to JavaScript if asked (keeps type checking through jsconfig + checkJs)
+ *   - for the "inside an app repository" layout, moves the suite into a self-contained e2e/ folder
  *   - removes itself, then reinstalls dependencies
  *
  * Optional code is wrapped in marker comments in the template:
@@ -48,6 +49,9 @@ const { values: flags } = parseArgs({
   options: {
     yes: { type: 'boolean', short: 'y', default: false },
     name: { type: 'string' },
+    layout: { type: 'string' },
+    'app-start': { type: 'string' },
+    'app-url': { type: 'string' },
     company: { type: 'string' },
     language: { type: 'string' },
     structure: { type: 'string' },
@@ -70,6 +74,11 @@ if (flags.help) {
 
   -y, --yes                 Accept defaults for every question that has no flag
       --name <name>         package.json name
+      --layout <standalone|app>
+                            Where the tests live: their own repository (default), or an e2e/ folder inside
+                            the application's repository
+      --app-start <command> app layout: command that starts the app in CI (default: npm start)
+      --app-url <url>       app layout: URL to wait for before the tests run (default: http://localhost:3000)
       --company <name>      Company or team that owns the project (package.json author, LICENSE copyright)
       --language <ts|js>    TypeScript (default) or JavaScript
       --structure <pom|functional|commands>
@@ -85,7 +94,7 @@ if (flags.help) {
       --[no-]ai-skills      Keep the official Cypress AI agent skills (default: yes)
       --[no-]code-security  GitHub only: keep the CodeQL and dependency review workflows (default: yes).
                             Private repositories need GitHub Advanced Security (Code Security) for them
-      --no-install          Skip "pnpm install" at the end`)
+      --no-install          Skip "pnpm install" at the end (standalone layout only)`)
   process.exit(0)
 }
 
@@ -128,6 +137,20 @@ const answers = {
       message: 'Project name (package.json "name")',
       initialValue: currentName,
       validate: (value) => (/^[a-z0-9@][a-z0-9._/-]*$/.test(value ?? '') ? undefined : 'Use lowercase, digits, - . _ /')
+    })
+  ),
+
+  layout: await ask(flags.layout, 'standalone', () =>
+    prompts.select({
+      message: 'Where will the tests live?',
+      options: [
+        { value: 'standalone', label: 'In their own repository', hint: 'this template as it is' },
+        {
+          value: 'app',
+          label: 'Inside an app repository',
+          hint: 'a self-contained e2e/ folder next to the app code; CI starts the app first'
+        }
+      ]
     })
   ),
 
@@ -232,9 +255,51 @@ if (!(answers.ci in CI_PROVIDERS)) {
   process.exit(1)
 }
 
-// CodeQL and dependency review are GitHub features.
+const LAYOUTS = {
+  standalone: 'Standalone repository',
+  app: 'Inside an app repository (e2e/)'
+}
+if (!(answers.layout in LAYOUTS)) {
+  prompts.cancel(`Unknown --layout "${answers.layout}". Use one of: ${Object.keys(LAYOUTS).join(', ')}.`)
+  process.exit(1)
+}
+const inApp = answers.layout === 'app'
+if (inApp && !flags.install) {
+  // The suite gets its own node_modules in e2e/, which the final formatting step needs.
+  prompts.cancel('--no-install is not supported with --layout app.')
+  process.exit(1)
+}
+
+// The app layout: CI starts the application before the tests and waits for its URL.
+const APP_URL = /^https?:\/\/[^\s'"`]+$/
+answers.appStart = inApp
+  ? await ask(flags['app-start'], 'npm start', () =>
+      prompts.text({
+        message: 'Command that starts your app in CI (runs from the repository root)',
+        initialValue: 'npm start',
+        validate: (value) => (value?.trim() ? undefined : 'Enter a command')
+      })
+    )
+  : ''
+answers.appUrl = inApp
+  ? await ask(flags['app-url'], 'http://localhost:3000', () =>
+      prompts.text({
+        message: 'URL to wait for before the tests run (also the "local" environment of the suite)',
+        initialValue: 'http://localhost:3000',
+        validate: (value) => (APP_URL.test(value ?? '') ? undefined : 'Must start with http:// or https://')
+      })
+    )
+  : ''
+answers.appStart = answers.appStart.trim()
+if (inApp && (!answers.appStart || answers.appStart.includes('\n') || !APP_URL.test(answers.appUrl))) {
+  prompts.cancel('--app-start must be a one-line command and --app-url must start with http:// or https://.')
+  process.exit(1)
+}
+
+// CodeQL and dependency review are GitHub features. Inside an app repository they scan the whole repository,
+// which the app's owners set up (CodeQL refuses to run next to an existing default setup).
 answers.codeSecurity =
-  answers.ci === 'github'
+  answers.ci === 'github' && !inApp
     ? await ask(flags['code-security'], true, () =>
         prompts.confirm({
           message:
@@ -261,6 +326,8 @@ answers.aiPrompt = answers.cloud
 /** Feature flags matching the <init:feature> markers used across the template. */
 const features = {
   template: false,
+  standalone: !inApp,
+  'in-app': inApp,
   ts: answers.language === 'ts',
   pom: answers.structure === 'pom',
   functional: answers.structure === 'functional',
@@ -279,7 +346,9 @@ const features = {
 
 prompts.note(
   [
-    `Owner:           ${answers.company || '(none: LICENSE and author removed)'}`,
+    `Layout:          ${LAYOUTS[answers.layout]}`,
+    ...(inApp ? [`App in CI:       ${answers.appStart}, then wait for ${answers.appUrl}`] : []),
+    `Owner:           ${answers.company || `(none: ${inApp ? '' : 'LICENSE and '}author removed)`}`,
     `Language:        ${answers.language === 'ts' ? 'TypeScript' : 'JavaScript'}`,
     `Test structure:  ${STRUCTURES[answers.structure]}`,
     `CI provider:     ${CI_PROVIDERS[answers.ci]}`,
@@ -288,7 +357,7 @@ prompts.note(
     `Accessibility:   ${answers.a11y ? 'kept' : 'removed'}`,
     `cy.prompt():     ${answers.aiPrompt ? 'kept' : 'removed'}`,
     `AI skills:       ${answers.aiSkills ? 'kept' : 'removed'}`,
-    `Security scans:  ${answers.codeSecurity ? 'CodeQL + dependency review kept' : 'removed'}`,
+    `Security scans:  ${answers.codeSecurity ? 'CodeQL + dependency review kept' : inApp ? 'left to the app repository' : 'removed'}`,
     `Dependency bot:  ${answers.ci === 'github' ? 'Dependabot' : 'Renovate'}`
   ].join('\n'),
   'Summary'
@@ -384,7 +453,10 @@ if (!features.examples) {
     'cypress/fixtures/stubbed-page.html'
   )
   editFile('cypress/config/environments.mts', (code) =>
-    code.replace("DEFAULT_ENVIRONMENT: EnvironmentName = 'demo'", "DEFAULT_ENVIRONMENT: EnvironmentName = 'staging'")
+    code.replace(
+      "DEFAULT_ENVIRONMENT: EnvironmentName = 'demo'",
+      `DEFAULT_ENVIRONMENT: EnvironmentName = '${inApp ? 'local' : 'staging'}'`
+    )
   )
 }
 
@@ -420,6 +492,9 @@ if (!features['ai-skills']) {
 }
 
 // 2. Values from the answers.
+if (inApp) {
+  editFile('cypress/config/environments.mts', (code) => code.replace("'http://localhost:3000'", `'${answers.appUrl}'`))
+}
 if (answers.stagingUrl) {
   editFile('cypress/config/environments.mts', (code) => code.replace('https://staging.example.com', answers.stagingUrl))
 }
@@ -480,13 +555,14 @@ const repositorySlug = (() => {
   }
 })()
 editFile('README.md', (markdown) =>
-  answers.ci === 'github' && repositorySlug && repositorySlug !== TEMPLATE_REPOSITORY
+  answers.ci === 'github' && !inApp && repositorySlug && repositorySlug !== TEMPLATE_REPOSITORY
     ? markdown.replaceAll(TEMPLATE_REPOSITORY, repositorySlug)
     : markdown.replace(/^\[!\[CI\]\(.*\n/m, '')
 )
 
 // Ownership: the template's open-source licence and author do not apply to the new project.
-if (answers.company) {
+// Inside an app repository, the app's licence covers the suite.
+if (answers.company && !inApp) {
   writeFileSync(
     path.join(ROOT, 'LICENSE'),
     `Copyright (c) ${new Date().getFullYear()} ${answers.company}. All rights reserved.\n\n` +
@@ -510,6 +586,14 @@ delete packageJson.repository
 delete packageJson.scripts.init
 
 const removedDependencies = ['@clack/prompts']
+if (inApp) {
+  // Git hooks and commit conventions belong to the app repository.
+  delete packageJson.scripts.prepare
+  removedDependencies.push('husky', 'lint-staged', '@commitlint/cli', '@commitlint/config-conventional')
+} else {
+  // Only CI in the app layout waits for the app to start.
+  removedDependencies.push('wait-on')
+}
 if (!features.split) removedDependencies.push('cypress-split')
 if (!features.a11y) removedDependencies.push('cypress-axe', 'axe-core')
 if (!features['ai-prompt']) delete packageJson.scripts['cy:ai']
@@ -590,10 +674,275 @@ if (answers.language === 'js') {
   }
 }
 
+// 7. Inside an app repository: the suite moves into a self-contained e2e/ folder; CI files stay at the root.
+const E2E = 'e2e'
+const CI_FILES = { github: '.github', gitlab: '.gitlab-ci.yml', bitbucket: 'bitbucket-pipelines.yml' }
+
+/**
+ * Rewrites a CI file for the app layout. Every search must match the template: a miss means the template changed,
+ * and generating a broken pipeline silently would be worse than failing here.
+ */
+const rewrite = (file, replacements) =>
+  editFile(file, (content) =>
+    replacements.reduce((text, [search, replacement]) => {
+      const updated =
+        typeof search === 'string' ? text.replaceAll(search, () => replacement) : text.replace(search, replacement)
+      if (updated === text) throw new Error(`${file}: "${String(search)}" not found. Update the app layout in ${SELF}.`)
+
+      return updated
+    }, content)
+  )
+
+if (inApp) {
+  const START_COMMENT = [
+    "Start your app here, in the background, from the repository root. Install the app's",
+    'dependencies first if it needs them (for example `npm ci && npm start`). Output: app.log.'
+  ]
+  const comment = (indent) => START_COMMENT.map((line) => `${indent}# ${line}\n`).join('')
+  const waitForApp = `pnpm exec wait-on --timeout 120000 ${answers.appUrl}`
+
+  // Files the app repository already owns.
+  remove(
+    '.husky',
+    'commitlint.config.mjs',
+    'lint-staged.config.mjs',
+    'LICENSE',
+    'SECURITY.md',
+    '.github/CODEOWNERS',
+    '.github/ISSUE_TEMPLATE',
+    '.github/pull_request_template.md',
+    '.gitlab'
+  )
+
+  if (features.github) {
+    const pathFilter = (workflow) =>
+      ['e2e/**', `.github/workflows/${workflow}`, '.github/actions/setup-e2e/**']
+        .map((filePath) => `      - '${filePath}'\n`)
+        .join('')
+    const workingDirectory = 'defaults:\n  run:\n    working-directory: e2e\n\njobs:\n'
+    const startSteps = [
+      comment('      '),
+      '      - name: Start the app\n',
+      '        working-directory: .\n',
+      '        run: |\n',
+      `          (${answers.appStart}) > app.log 2>&1 &\n\n`,
+      '      - name: Wait for the app\n',
+      `        run: ${waitForApp}\n\n`
+    ].join('')
+    const e2eSteps = [
+      ['uses: ./.github/actions/setup\n', 'uses: ./.github/actions/setup-e2e\n'],
+      ['          install: false\n', '          working-directory: e2e\n          install: false\n'],
+      ['      - name: Run Cypress', `${startSteps}      - name: Run Cypress`]
+    ]
+    const failureArtifacts = [
+      ['            cypress/', '            e2e/cypress/'],
+      ['            e2e/cypress/videos\n', '            e2e/cypress/videos\n            app.log\n']
+    ]
+
+    rewrite('.github/workflows/ci.yml', [
+      ['name: CI\n', 'name: E2E\n'],
+      [
+        '# Pull requests run',
+        "# Runs only when e2e/ or this workflow changes (`paths`): add the app's folders to test app changes too.\n" +
+          '# Pull requests run'
+      ],
+      [
+        '  pull_request:\n  push:\n    branches: [main]\n',
+        `  pull_request:\n    paths:\n${pathFilter('e2e.yml')}  push:\n    branches: [main]\n    paths:\n${pathFilter('e2e.yml')}`
+      ],
+      ['\njobs:\n', `\n${workingDirectory}`],
+      [
+        '    name: Test report\n',
+        '    name: Test report\n    # No checkout in this job: results are downloaded to the workspace root.\n' +
+          '    defaults:\n      run:\n        working-directory: .\n'
+      ],
+      ['"::warning file=\\(.spec)', '"::warning file=e2e/\\(.spec)'],
+      ['path: cypress/reports', 'path: e2e/cypress/reports'],
+      ...e2eSteps,
+      ...(features.split ? failureArtifacts : [])
+    ])
+    rewrite('.github/workflows/nightly.yml', [
+      ['name: Nightly regression\n', 'name: E2E nightly regression\n'],
+      ['\njobs:\n', `\n${workingDirectory}`],
+      ...e2eSteps,
+      ...failureArtifacts
+    ])
+    rewrite('.github/workflows/ai-review.yml', [
+      ['name: AI review\n', 'name: E2E AI review\n'],
+      [
+        '    types: [opened, synchronize, ready_for_review, reopened]\n',
+        "    types: [opened, synchronize, ready_for_review, reopened]\n    paths:\n      - 'e2e/**'\n"
+      ],
+      ['Read AGENTS.md first', 'Read e2e/AGENTS.md first'],
+      ['Review only the diff of this pull request', 'Review only the e2e/ changes of this pull request']
+    ])
+    rewrite('.github/actions/setup/action.yml', [
+      [
+        'Installs pnpm, Node.js (from .nvmrc) and dependencies,',
+        'Installs pnpm, Node.js (from e2e/.nvmrc) and the dependencies of the E2E suite in e2e/,'
+      ],
+      [/(uses: pnpm\/action-setup@.*\n)/, '$1      with:\n        package_json_file: e2e/package.json\n'],
+      [
+        'node-version-file: .nvmrc\n        cache: pnpm\n',
+        'node-version-file: e2e/.nvmrc\n        cache: pnpm\n        cache-dependency-path: e2e/pnpm-lock.yaml\n'
+      ],
+      ["'.devDependencies.cypress' package.json", "'.devDependencies.cypress' e2e/package.json"],
+      ['      shell: bash\n      run: pnpm', '      shell: bash\n      working-directory: e2e\n      run: pnpm']
+    ])
+    rewrite('.github/dependabot.yml', [
+      [
+        '# Dependabot: weekly',
+        '# The E2E suite lives in e2e/. If the repository already has a dependabot.yml, merge these entries into it.\n' +
+          '# Dependabot: weekly'
+      ],
+      [
+        '  - package-ecosystem: npm # also handles pnpm-lock.yaml\n    directory: /\n',
+        '  - package-ecosystem: npm # also handles pnpm-lock.yaml\n    directory: /e2e\n'
+      ]
+    ])
+
+    // Names that cannot clash with the app's own workflows and actions.
+    moveFile('.github/workflows/ci.yml', '.github/workflows/e2e.yml')
+    moveFile('.github/workflows/nightly.yml', '.github/workflows/e2e-nightly.yml')
+    moveFile('.github/workflows/ai-review.yml', '.github/workflows/e2e-ai-review.yml')
+    moveFile('.github/actions/setup', '.github/actions/setup-e2e')
+  }
+
+  if (features.gitlab) {
+    const changes = '      changes: *e2e-changes\n'
+    rewrite('.gitlab-ci.yml', [
+      [
+        '# GitLab CI/CD for the Cypress suite.\n',
+        '# GitLab CI/CD for the Cypress suite in e2e/. If the repository already has a .gitlab-ci.yml, move these\n' +
+          '# jobs into it. Merge requests and the default branch run them only when e2e/ or this file changed.\n'
+      ],
+      ['$CI_PROJECT_DIR/.cache/Cypress', '$CI_PROJECT_DIR/e2e/.cache/Cypress'],
+      ['.install:\n  script:\n', '.install:\n  script:\n    - cd e2e\n'],
+      [
+        '.run-cypress:\n  script:\n',
+        `.run-cypress:\n  script:\n${comment('    ')}    - |\n` +
+          `      (cd "$CI_PROJECT_DIR" && ${answers.appStart}) > "$CI_PROJECT_DIR/app.log" 2>&1 &\n` +
+          `    - ${waitForApp}\n`
+      ],
+      ['files: [pnpm-lock.yaml]', 'files: [e2e/pnpm-lock.yaml]'],
+      ['paths: [.pnpm-store/, .cache/Cypress/]', 'paths: [e2e/.pnpm-store/, e2e/.cache/Cypress/]'],
+      ['paths: [.pnpm-store/]', 'paths: [e2e/.pnpm-store/]'],
+      [
+        'paths: [cypress/reports/, cypress/screenshots/, cypress/videos/]',
+        'paths: [e2e/cypress/reports/, e2e/cypress/screenshots/, e2e/cypress/videos/, app.log]'
+      ],
+      ['junit: cypress/reports/junit/*.xml', 'junit: e2e/cypress/reports/junit/*.xml'],
+      [
+        '\nstatic-analysis:\n',
+        '\n# Merge requests and default-branch pipelines run the suite only when these files changed.\n' +
+          '.e2e-changes: &e2e-changes\n  - e2e/**/*\n  - .gitlab-ci.yml\n\nstatic-analysis:\n'
+      ],
+      ['    - if: $CI_PIPELINE_SOURCE != "schedule"\n', `    - if: $CI_PIPELINE_SOURCE != "schedule"\n${changes}`],
+      [
+        '    - if: $CI_PIPELINE_SOURCE == "merge_request_event"\n      variables:\n',
+        `    - if: $CI_PIPELINE_SOURCE == "merge_request_event"\n${changes}      variables:\n`
+      ],
+      ['    - when: on_success\n', '    - changes: *e2e-changes\n      when: on_success\n']
+    ])
+  }
+
+  if (features.bitbucket) {
+    // Custom pipelines (run-tests, nightly) always run: Bitbucket would only look at the last commit there.
+    const onChange = [
+      ['static-analysis', true],
+      ['e2e', features.split],
+      ['e2e-cloud', features.cloud]
+    ].filter(([, kept]) => kept)
+    const condition = [
+      '&e2e-changed\n',
+      '          changesets:\n',
+      "            includePaths: ['e2e/**', bitbucket-pipelines.yml]\n"
+    ].join('')
+    const onChangeSteps = [
+      '    # Pull requests and main run these copies, which skip the suite unless e2e/ or this file changed.\n',
+      ...onChange.map(
+        ([step], index) =>
+          `    - step: &${step}-on-change\n        <<: *${step}\n        condition: ${index === 0 ? condition : '*e2e-changed\n'}`
+      )
+    ].join('')
+
+    rewrite('bitbucket-pipelines.yml', [
+      [
+        '# Bitbucket Pipelines for the Cypress suite.\n',
+        '# Bitbucket Pipelines for the Cypress suite in e2e/. If the repository already has a bitbucket-pipelines.yml,\n' +
+          '# move these steps into it.\n'
+      ],
+      ['files: [pnpm-lock.yaml]', 'files: [e2e/pnpm-lock.yaml]'],
+      ['      path: .pnpm-store\n', '      path: e2e/.pnpm-store\n'],
+      ['      path: .cache/Cypress\n', '      path: e2e/.cache/Cypress\n'],
+      [
+        '- &install >-\n            export CYPRESS_CACHE_FOLDER="$BITBUCKET_CLONE_DIR/.cache/Cypress"',
+        '- &install >-\n            cd "$BITBUCKET_CLONE_DIR/e2e" &&\n' +
+          '            export CYPRESS_CACHE_FOLDER="$BITBUCKET_CLONE_DIR/e2e/.cache/Cypress"'
+      ],
+      [
+        '          - &run-cypress |\n',
+        `          - &run-cypress |\n${comment('            ')}` +
+          `            (cd "$BITBUCKET_CLONE_DIR" && ${answers.appStart}) > "$BITBUCKET_CLONE_DIR/app.log" 2>&1 &\n` +
+          `            ${waitForApp}\n`
+      ],
+      ['          - cypress/', '          - e2e/cypress/'],
+      ['          - e2e/cypress/videos/**\n', '          - e2e/cypress/videos/**\n          - app.log\n'],
+      ['\npipelines:\n', `${onChangeSteps}\npipelines:\n`],
+      [
+        /(\npipelines:\n[\s\S]*?)(\n {2}custom:\n)/,
+        (_match, automatic, custom) =>
+          automatic
+            .replaceAll('- step: *static-analysis\n', '- step: *static-analysis-on-change\n')
+            .replaceAll('- step: *e2e\n', '- step: *e2e-on-change\n')
+            .replaceAll('- step: *e2e-cloud\n', '- step: *e2e-cloud-on-change\n') + custom
+      ]
+    ])
+  }
+
+  if (!features.github) {
+    // Renovate: only the suite and the pipeline file (the app keeps its own dependency updates).
+    const { $schema, description, extends: presets, ...rest } = readJson('renovate.json')
+    writeJson('renovate.json', {
+      $schema,
+      description: `${description} Limited to the E2E suite in e2e/ and the CI file: remove includePaths to cover the whole repository.`,
+      extends: presets,
+      includePaths: ['e2e/**', CI_FILES[answers.ci]],
+      ...rest
+    })
+  }
+
+  // The docs describe the renamed workflows, and no longer the files dropped above.
+  editFile('README.md', (markdown) =>
+    markdown
+      .replaceAll('`ci.yml`', '`e2e.yml`')
+      .replaceAll('`nightly.yml`', '`e2e-nightly.yml`')
+      .replaceAll('`ai-review.yml`', '`e2e-ai-review.yml`')
+      .replace('.github/workflows/ai-review.yml', '.github/workflows/e2e-ai-review.yml')
+      .replace(' Code owners are in `.gitlab/CODEOWNERS` (enforced on GitLab Premium).', '')
+      .replace(/^\| Git hooks do not run .*\n/m, '')
+  )
+
+  rewrite('CONTRIBUTING.md', [
+    [
+      /^4\. Commit with a \[Conventional Commit\][\s\S]*?(?=^5\. )/m,
+      "4. Commit following the application repository's conventions.\n"
+    ]
+  ])
+
+  // Everything else moves into e2e/: the suite, its tooling and its docs.
+  const staysAtRoot = new Set(['.git', 'node_modules', E2E, ...Object.values(CI_FILES), 'renovate.json'])
+  mkdirSync(path.join(ROOT, E2E), { recursive: true })
+  for (const entry of readdirSync(ROOT)) {
+    if (!staysAtRoot.has(entry)) renameSync(path.join(ROOT, entry), path.join(ROOT, E2E, entry))
+  }
+}
+
 spinner.stop('Choices applied')
 
-// 7. Install, then format what was generated.
-const run = (command, args) => execFileSync(command, args, { cwd: ROOT, stdio: 'inherit' })
+// 8. Install, then format what was generated.
+const PROJECT = inApp ? path.join(ROOT, E2E) : ROOT
+const run = (command, args) => execFileSync(command, args, { cwd: PROJECT, stdio: 'inherit' })
 
 if (flags.install) {
   prompts.log.step('Installing dependencies')
@@ -601,6 +950,27 @@ if (flags.install) {
 }
 run('pnpm', ['exec', 'prettier', '--write', '--log-level=warn', '.'])
 run('pnpm', ['exec', 'eslint', '--fix', '.'])
+if (inApp) {
+  // The CI files at the root follow the suite's style too.
+  const rootFiles = [CI_FILES[answers.ci], 'renovate.json'].filter((file) => existsSync(path.join(ROOT, file)))
+  const files = rootFiles.map((file) => `../${file}`)
+  run('pnpm', ['exec', 'prettier', '--write', '--log-level=warn', '--config', '.prettierrc.json', ...files])
+  // The template's own dependencies, replaced by the ones installed in e2e/.
+  remove('node_modules')
+}
+
+const CI_FILE_NAMES = {
+  github: inApp ? '.github/workflows/e2e.yml' : '.github/workflows/ci.yml',
+  gitlab: '.gitlab-ci.yml',
+  bitbucket: 'bitbucket-pipelines.yml'
+}
+const LAYOUT_NEXT_STEPS = inApp
+  ? [
+      'Copy e2e/ and the CI files into your app repository; merge any CI file it already has',
+      `Check how CI starts the app ("Start your app here" in ${CI_FILE_NAMES[answers.ci]})`
+    ]
+  : []
+const prefix = inApp ? 'e2e/' : ''
 
 const CI_NEXT_STEPS = {
   github: [
@@ -624,8 +994,9 @@ const CI_NEXT_STEPS = {
 prompts.note(
   [
     'Review the changes:          git status',
-    'Point the suite at your app: cypress/config/environments.mts',
-    'Add secrets locally:         cp cypress.env.example.json cypress.env.json',
+    ...LAYOUT_NEXT_STEPS,
+    `Point the suite at your app: ${prefix}cypress/config/environments.mts`,
+    `Add secrets locally:         ${inApp ? 'cd e2e && ' : ''}cp cypress.env.example.json cypress.env.json`,
     'Run the tests:               pnpm cy:open',
     ...CI_NEXT_STEPS[answers.ci]
   ]
