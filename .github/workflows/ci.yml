@@ -229,8 +229,6 @@ jobs:
     needs: static-analysis
     runs-on: ubuntu-latest
     timeout-minutes: 15
-    env:
-      APP: ${{ runner.temp }}/app
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
@@ -241,6 +239,7 @@ jobs:
       # An app repository that already has a Dependabot file, with the template cloned into tests/e2e/.
       - name: Create an app repository
         run: |
+          APP="$RUNNER_TEMP/app"
           mkdir -p "$APP/.github" "$APP/tests"
           git -C "$APP" init --quiet
           printf 'version: 2\nupdates:\n  - package-ecosystem: npm\n    directory: /\n    schedule:\n      interval: daily\n' \
