@@ -637,14 +637,10 @@ if (answers.ci !== 'gitlab') remove('.gitlab-ci.yml')
 if (answers.ci !== 'bitbucket') remove('bitbucket-pipelines.yml')
 
 // CI badge (GitHub only): point it at the new repository, or drop it when that cannot be determined.
-const repositorySlug = (() => {
-  try {
-    const url = execFileSync('git', ['remote', 'get-url', 'origin'], { cwd: ROOT, encoding: 'utf8' }).trim()
-    return /github\.com[:/]([\w.-]+\/[\w.-]+?)(?:\.git)?$/.exec(url)?.[1]
-  } catch {
-    return undefined
-  }
-})()
+// A new project has no remote yet: git() returns undefined without printing git's error.
+const repositorySlug = /github\.com[:/]([\w.-]+\/[\w.-]+?)(?:\.git)?$/.exec(
+  git(ROOT, 'remote', 'get-url', 'origin') ?? ''
+)?.[1]
 editFile('README.md', (markdown) =>
   answers.ci === 'github' && !inApp && repositorySlug && repositorySlug !== TEMPLATE_REPOSITORY
     ? markdown.replaceAll(TEMPLATE_REPOSITORY, repositorySlug)
