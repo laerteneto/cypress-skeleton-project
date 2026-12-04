@@ -14,7 +14,7 @@ import path from 'node:path'
 
 const REPOSITORY = 'laerteneto/cypress-skeleton-project'
 /** Same as package.json; release-please updates both. This launcher installs the template release of this version. */
-const VERSION = '3.2.1' // x-release-please-version
+const VERSION = '3.2.2' // x-release-please-version
 const isWindows = process.platform === 'win32'
 
 const fail = (message) => {
