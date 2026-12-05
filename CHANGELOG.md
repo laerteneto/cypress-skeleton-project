@@ -3,9 +3,9 @@
 ## [3.2.4](https://github.com/laerteneto/cypress-skeleton-project/compare/cypress-skeleton-project-v3.2.3...cypress-skeleton-project-v3.2.4) (2026-12-05)
 
 
-### Miscellaneous Chores
+### Tests
 
-* release 3.2.4 ([221d8be](https://github.com/laerteneto/cypress-skeleton-project/commit/221d8be5013c617fe6bff9084d786d174bd90f7c))
+* **examples:** check that the example tests end on the expected page: failed logins stay on `/login`, the accessibility audit checks it was not redirected, and the `cy.prompt()` example adds a plain Cypress assertion ([6a58e5e](https://github.com/laerteneto/cypress-skeleton-project/commit/6a58e5e))
 
 ## [3.2.3](https://github.com/laerteneto/cypress-skeleton-project/compare/cypress-skeleton-project-v3.2.2...cypress-skeleton-project-v3.2.3) (2026-12-04)
 
