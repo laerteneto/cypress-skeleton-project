@@ -42,6 +42,7 @@ describe('Login', { tags: ['@smoke', '@auth'] }, () => {
         visitLogin()
         submitCredentials(username, password)
         assertLoginError(message)
+        assertOnLoginPage()
       })
     })
   })

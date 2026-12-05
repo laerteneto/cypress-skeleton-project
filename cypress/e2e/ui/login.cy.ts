@@ -32,7 +32,7 @@ describe('Login', { tags: ['@smoke', '@auth'] }, () => {
     // Data-driven tests: one test per fixture row, each with its own name in the report.
     invalidLogins.forEach(({ scenario, username, password, message }) => {
       it(`shows "${message}" for ${scenario}`, () => {
-        loginPage.visit().submitCredentials(username, password).assertErrorShown(message)
+        loginPage.visit().submitCredentials(username, password).assertErrorShown(message).assertIsOpen()
       })
     })
   })

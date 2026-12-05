@@ -23,5 +23,8 @@ describe('AI-authored steps (cy.prompt)', { requiredTags: '@ai', browser: { fami
         { placeholders: { username: secrets['APP_USERNAME'] as string, password: secrets['APP_PASSWORD'] as string } }
       )
     })
+
+    // A plain Cypress assertion as well, so the result does not depend only on the AI-generated steps.
+    cy.location('pathname').should('eq', '/login')
   })
 })

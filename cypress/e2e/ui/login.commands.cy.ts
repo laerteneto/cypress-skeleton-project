@@ -40,6 +40,7 @@ describe('Login', { tags: ['@smoke', '@auth'] }, () => {
         cy.visit('/login')
         cy.submitCredentials(username, password)
         cy.assertLoginError(message)
+        cy.location('pathname').should('eq', '/login')
       })
     })
   })

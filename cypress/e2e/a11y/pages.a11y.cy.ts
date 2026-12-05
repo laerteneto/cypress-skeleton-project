@@ -10,6 +10,8 @@ describe('Accessibility', { tags: ['@a11y'] }, () => {
   pagesToAudit.forEach((path) => {
     it(`${path} has no critical accessibility violations`, () => {
       cy.visit(path)
+      // Make sure the audit runs on the requested page, not on a page it redirected to (a login page, for example).
+      cy.location('pathname').should('eq', path)
 
       cy.checkAccessibility(undefined, { impacts: ['critical'] })
     })
