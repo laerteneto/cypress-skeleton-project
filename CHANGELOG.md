@@ -1,5 +1,12 @@
 # Changelog
 
+## [3.2.5](https://github.com/laerteneto/cypress-skeleton-project/compare/cypress-skeleton-project-v3.2.4...cypress-skeleton-project-v3.2.5) (2026-12-07)
+
+
+### Miscellaneous Chores
+
+* release 3.2.5 ([4fe0e09](https://github.com/laerteneto/cypress-skeleton-project/commit/4fe0e09de8c32e2579de3e2bcba88deeabd7f12f))
+
 ## [3.2.4](https://github.com/laerteneto/cypress-skeleton-project/compare/cypress-skeleton-project-v3.2.3...cypress-skeleton-project-v3.2.4) (2026-12-05)
 
 
