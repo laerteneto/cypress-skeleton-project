@@ -191,7 +191,7 @@ importers:
     devDependencies:
       '@bahmutov/cy-grep':
         specifier: 3.0.5
-        version: 3.0.5(@babel/core@7.29.17(supports-color@8.1.1))(cypress@16.5.0)(supports-color@8.1.1)
+        version: 3.0.5(@babel/core@7.29.17(supports-color@8.1.1))(cypress@16.5.1)(supports-color@8.1.1)
       '@clack/prompts':
         specifier: 1.9.0
         version: 1.9.0
@@ -214,14 +214,14 @@ importers:
         specifier: 4.14.1
         version: 4.14.1
       cypress:
-        specifier: 16.5.0
-        version: 16.5.0
+        specifier: 16.5.1
+        version: 16.5.1
       cypress-axe:
         specifier: 1.7.0
-        version: 1.7.0(axe-core@4.14.1)(cypress@16.5.0)
+        version: 1.7.0(axe-core@4.14.1)(cypress@16.5.1)
       cypress-mochawesome-reporter:
         specifier: 5.0.0
-        version: 5.0.0(cypress@16.5.0)(mocha@12.0.3)
+        version: 5.0.0(cypress@16.5.1)(mocha@12.0.3)
       cypress-multi-reporters:
         specifier: 2.1.0
         version: 2.1.0(mocha@12.0.3)(supports-color@8.1.1)
@@ -1218,8 +1218,8 @@ packages:
     resolution: {integrity: sha512-1Xp7fqmGGNtpZxL9Ttih0TBQekJda3IdB9Y6p6l+Uy1iuYUdBWeawrHb64mnmM5N+GK5vm/VMS36qHmCtPTWhA==}
     hasBin: true
 
-  cypress@16.5.0:
-    resolution: {integrity: sha512-Xteueb/7sei1XpovPoCgvCV1l8gcPFYeAjcjKLCVUttwniyI+5fsGgUGF3APyN5lmZ8WMcGue8mWVI5PuTYOAg==}
+  cypress@16.5.1:
+    resolution: {integrity: sha512-zKJQmgiF8ADn6i9kzgv2RaJqUr26JIEWNk/MwcPXE9Wnv1Ekq43oTvT/FGnrcEBCgez5Y+GGDzmvdUpZWiJ2xg==}
     engines: {node: ^22.0.0 || ^24.0.0 || >=26.0.0}
     hasBin: true
 
@@ -2940,9 +2940,9 @@ snapshots:
       '@babel/helper-string-parser': 7.29.17
       '@babel/helper-validator-identifier': 7.29.17
 
-  '@bahmutov/cy-grep@3.0.5(@babel/core@7.29.17(supports-color@8.1.1))(cypress@16.5.0)(supports-color@8.1.1)':
+  '@bahmutov/cy-grep@3.0.5(@babel/core@7.29.17(supports-color@8.1.1))(cypress@16.5.1)(supports-color@8.1.1)':
     dependencies:
-      cypress: 16.5.0
+      cypress: 16.5.1
       cypress-plugin-config: 2.0.0
       debug: 4.4.3(supports-color@8.1.1)
       find-cypress-specs: 1.54.14(@babel/core@7.29.17(supports-color@8.1.1))(supports-color@8.1.1)
@@ -3795,15 +3795,15 @@ snapshots:
 
   crypt@0.0.2: {}
 
-  cypress-axe@1.7.0(axe-core@4.14.1)(cypress@16.5.0):
+  cypress-axe@1.7.0(axe-core@4.14.1)(cypress@16.5.1):
     dependencies:
       axe-core: 4.14.1
-      cypress: 16.5.0
+      cypress: 16.5.1
 
-  cypress-mochawesome-reporter@5.0.0(cypress@16.5.0)(mocha@12.0.3):
+  cypress-mochawesome-reporter@5.0.0(cypress@16.5.1)(mocha@12.0.3):
     dependencies:
       commander: 15.1.0
-      cypress: 16.5.0
+      cypress: 16.5.1
       fs-extra: 11.4.1
       mochawesome: 8.1.1(mocha@12.0.3)
       mochawesome-report-generator: 6.3.2
@@ -3836,7 +3836,7 @@ snapshots:
       - '@typescript/native'
       - supports-color
 
-  cypress@16.5.0:
+  cypress@16.5.1:
     dependencies:
       '@cypress/request': 4.0.1
       '@cypress/xvfb': 1.2.4(supports-color@8.1.1)
