@@ -14,8 +14,12 @@ engineStrict: true
 # Security fixes for transitive dependencies whose parents (mocha, @bahmutov/cy-grep) still ask for the vulnerable
 # majors (GHSA-c859-jr93-m5j4 and related minimatch/glob advisories). Remove once they depend on fixed versions.
 overrides:
-  minimatch@>=7.0.0 <11.0.8: ^11.0.10
+  minimatch@>=7.0.0 <11.0.25: ^11.0.25
   glob@>=13.0.5 <14.0.6: ^14.0.7
+  # ws comes from cypress (chrome-remote-interface), js-yaml from commitlint and junit-report-merger:
+  # GHSA-rx28-c24h-x234, GHSA-w7p6-25gg-jppr, GHSA-8862-65x6-997w, GHSA-25qv-j4h4-x525 and GHSA-2xrw-5p2q-h55j.
+  ws@>=7.0.0 <7.5.16: ^7.5.16
+  js-yaml@>=4.0.0 <4.3.3: ^4.3.3
 
 # Only silences the warning: cypress-axe has not yet declared support for Cypress 16,
 # but its API (cy.injectAxe / cy.checkA11y) works unchanged. Remove once it does.
