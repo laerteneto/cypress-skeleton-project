@@ -1,5 +1,12 @@
 # Changelog
 
+## [3.2.6](https://github.com/laerteneto/cypress-skeleton-project/compare/cypress-skeleton-project-v3.2.5...cypress-skeleton-project-v3.2.6) (2026-12-31)
+
+
+### Bug Fixes
+
+* **deps:** override vulnerable ws, js-yaml and minimatch versions ([#35](https://github.com/laerteneto/cypress-skeleton-project/issues/35)) ([f713360](https://github.com/laerteneto/cypress-skeleton-project/commit/f7133601f757218aa7b40731fd67f8a1da397c90))
+
 ## [3.2.5](https://github.com/laerteneto/cypress-skeleton-project/compare/cypress-skeleton-project-v3.2.4...cypress-skeleton-project-v3.2.5) (2026-12-07)
 
 
